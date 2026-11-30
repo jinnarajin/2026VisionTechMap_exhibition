@@ -18,6 +18,7 @@ struct ImmersiveView: View {
             let roomDepth: Float = 3      // 앞뒤 (Z)
             let roomHeight: Float = 2.5   // 천장 높이 (Y)
             let wallThickness: Float = 0.1
+            let windowWidth: Float = 1.2
 
             // 바닥과 벽이 함께 쓰는 어두운 재질
             let roomMaterial = SimpleMaterial(color: .darkGray,roughness: 1.0, isMetallic: false)
@@ -33,10 +34,15 @@ struct ImmersiveView: View {
             // 바닥: 내 발밑(원점)이 방 한가운데
             addBox(width: roomWidth, height: 0.01, depth: roomDepth, position: [0, 0, 0])
 
-            // 앞벽과 뒷벽: 방 폭 전체 길이
+            // 앞벽: 가운데 통창을 비우고 양옆 조각 2개 / 뒷벽: 방 폭 전체 길이
             let wallY = roomHeight / 2  // 상자 위치는 중심점이라 높이의 절반만큼 올림
             let frontBackZ = roomDepth / 2 - wallThickness / 2
-            addBox(width: roomWidth, height: roomHeight, depth: wallThickness, position: [0, wallY, -frontBackZ])  // 앞 (-Z)
+            let sideWidth = (roomWidth - windowWidth) / 2
+            let sideCenterX = windowWidth / 2 + sideWidth / 2
+            
+            addBox(width: sideWidth, height: roomHeight, depth: wallThickness, position: [sideCenterX, wallY, -frontBackZ])  // 앞오 (-Z)
+            addBox(width: sideWidth, height: roomHeight, depth: wallThickness, position: [-sideCenterX, wallY, -frontBackZ])  // 앞왼 (-Z)
+            
             addBox(width: roomWidth, height: roomHeight, depth: wallThickness, position: [0, wallY, frontBackZ])   // 뒤 (+Z)
 
             // 왼쪽 벽과 오른쪽 벽: 앞뒤 벽 사이에 끼워서 모서리가 겹치지 않게
