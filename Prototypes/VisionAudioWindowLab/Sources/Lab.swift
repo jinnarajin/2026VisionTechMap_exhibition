@@ -28,6 +28,11 @@ import UIKit
     @Published var sentencePlaybackVolume = 0.2
     @Published private(set) var mode = TakeMode.live
     @Published var simulatorLiveMonitor = false
+    @Published var microphoneDelayOnly = false {
+        didSet {
+            if mode == .live { service?.setMicrophoneDelayOnly(microphoneDelayOnly) }
+        }
+    }
     @Published var simulatorMonitorBoost = KaraokeService.defaultSimulatorBoost {
         didSet { service?.setSimulatorMonitorBoost(simulatorMonitorBoost) }
     }
@@ -39,7 +44,7 @@ import UIKit
     private var phraseTimeOffset = 0.0
 
     var canCheckLiveOutput: Bool {
-        if closedAndIdle { return canCollect && simulatorLiveMonitor && mode == .live }
+        if closedAndIdle { return canCollect && mode == .live }
         return phase == .open && recording && service?.canCheckLiveOutput == true
     }
 
@@ -60,7 +65,9 @@ import UIKit
             guard let self, let service, self.service === service else { return }
             let previous = self.liveOutputCheckStatus
             if previous.hasPrefix("1/3") || previous.hasPrefix("2/3") || previous.hasPrefix("3/3") {
-                print(String(format: "%@ · 믹서 최대 RMS %.5f", previous, self.outputCheckPeak))
+                let result = String(format: "%@ · 믹서 최대 RMS %.5f", previous, self.outputCheckPeak)
+                self.report(result, level: "INFO")
+                print(result)
             }
             self.outputCheckPeak = 0
             self.liveOutputCheckStatus = message
@@ -93,8 +100,6 @@ import UIKit
     private var comparisonID: UUID?
     private var expiresAt: Date?
     private var deadlineTask: Task<Void, Never>?
-    private var failures = 0
-    private var blockedUntil = Date.distantPast
     private var captureID: UUID?
     private var authorizationID: UUID?
     private var probeArmed = false
@@ -129,6 +134,9 @@ import UIKit
             }
             reference = try JSONDecoder().decode(Tuning.self, from: Data(contentsOf: url))
             tuning = reference
+            #if targetEnvironment(simulator)
+            tuning.karaokeDelay = 0.22
+            #endif
             let store = try LabDisk.standard()
             var unreadable = 0
             takes = try store.load { _ in unreadable += 1 }
@@ -221,51 +229,33 @@ import UIKit
         }
     }
 
-    func login(_ nickname: String, password: String, create: Bool, creationConsent: Date? = nil) {
-        guard let disk, closedAndIdle, account == nil, !create || creationConsent != nil else { return }
+    func startVisit(nickname: String, consentDate: Date) {
+        guard let disk, closedAndIdle, account == nil, foreground else { return }
         let name = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, password.count >= 8 else { status = "닉네임과 비밀번호 8자 이상이 필요합니다."; return }
-        guard blockedUntil <= Date() else { status = "30초 뒤 다시 시도하세요."; return }
-        working = true
-        let token = session
-        Task { [self] in
-            defer { finishWork() }
-            do {
-                let path = disk.root.appending(path: "accounts.json").path
-                var users = FileManager.default.fileExists(atPath: path) ? try disk.read([LocalAccount].self, "accounts.json") : []
-                let existing = users.first { $0.nickname == name }
-                guard !create || existing == nil else { throw problem("이미 사용 중인 닉네임입니다.") }
-                var candidate = existing ?? LocalAccount(nickname: name, digest: "")
-                let salt = candidate.salt
-                let digest = await Task.detached { LabDisk.credential(password, salt: salt) }.value
-                guard session == token, foreground else { return }
-                if create {
-                    candidate.digest = digest
-                    if let creationConsent {
-                        candidate.recordingConsent = ConsentChoice(
-                            granted: true, date: creationConsent, version: Self.recordingConsentVersion
-                        )
-                    }
-                    users.append(candidate)
-                    try disk.write(users, "accounts.json")
-                } else if existing?.digest != digest { throw problem("로그인 정보가 일치하지 않습니다.") }
-                account = candidate
-                consent = candidate.recordingConsent.flatMap { choice in
-                    choice.granted && choice.version == Self.recordingConsentVersion ? choice.date : nil
-                }
-                failures = 0
-                expiresAt = Date().addingTimeInterval(900)
-                deadlineTask = Task { [weak self] in
-                    try? await Task.sleep(for: .seconds(900))
-                    if !Task.isCancelled { self?.endSession() }
-                }
-                purge()
-                status = create ? "계정 생성 완료 · 마이크 권한을 확인하세요." : "로그인 완료 · 동의와 마이크 권한을 확인하세요."
-            } catch {
-                failures += 1
-                if failures == 5 { blockedUntil = Date().addingTimeInterval(30); failures = 0 }
-                status = error.localizedDescription
+        guard !name.isEmpty else { status = "닉네임을 입력하세요."; return }
+
+        do {
+            let file = "accounts.json"
+            let exists = FileManager.default.fileExists(atPath: disk.root.appending(path: file).path)
+            var visitors = exists ? try disk.read([LocalAccount].self, file) : []
+            let visitor = LocalAccount(
+                nickname: name,
+                recordingConsent: ConsentChoice(granted: true, date: consentDate,
+                                                version: Self.recordingConsentVersion)
+            )
+            visitors.append(visitor)
+            try disk.write(visitors, file)
+            account = visitor
+            consent = consentDate
+            expiresAt = Date().addingTimeInterval(900)
+            deadlineTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(900))
+                if !Task.isCancelled { self?.endSession() }
             }
+            purge()
+            status = "관람 시작 · 마이크 권한을 확인하세요."
+        } catch {
+            status = error.localizedDescription
         }
     }
 
@@ -321,6 +311,7 @@ import UIKit
         stop(reason: "세션 종료 · 입력·출력 중지", interrupted: true)
         account = nil
         simulatorLiveMonitor = false
+        microphoneDelayOnly = false
         simulatorMonitorBoost = KaraokeService.defaultSimulatorBoost
         voiceStarCount = 0
         savedPlaybackVolume = Self.defaultSavedPlaybackVolume
@@ -419,7 +410,7 @@ import UIKit
         refreshPermission()
         guard closedAndIdle else { return }
         guard canCollect else {
-            status = "시작 차단 · 로그인, 앱 녹음·보관 동의, OS 마이크 허용이 필요합니다."
+            status = "시작 차단 · 관람 세션, 녹음·보관 동의, 마이크 권한이 필요합니다."
             probeArmed = false
             if mode == .probe { mode = modeBeforeProbe }
             return
@@ -471,7 +462,8 @@ import UIKit
                         expires: Calendar.current.date(byAdding: .year, value: 1, to: Date()) ?? Date(),
                         consent: consent, tuning: tuning)
         take.consentVersion = Self.recordingConsentVersion
-        if mode == .processingKept || mode == .processingBypassed { take.comparisonID = comparisonID }
+        let isInputComparison = mode == .processingKept || mode == .processingBypassed
+        if isInputComparison { take.comparisonID = comparisonID }
         #if targetEnvironment(simulator)
         let simulatorMonitor = mode == .live && simulatorLiveMonitor
             && ProcessInfo.processInfo.arguments.contains("--judy-developer")
@@ -480,6 +472,7 @@ import UIKit
         #endif
         var effective = tuning
         effective.karaokeStage = mode == .live ? (background == nil || simulatorMonitor ? 2 : 3) : 1
+        if isInputComparison { effective.karaokeStage = 2 }
         let muted = mode != .live && !isProbe
         let usesProcessing = !simulatorMonitor && mode != .silent && mode != .sentence
         if mode == .sentence {
@@ -491,8 +484,13 @@ import UIKit
         audioRoute = "경로 확인 중"
         var pendingWritten = false
         do {
+            #if targetEnvironment(simulator)
+            let testsSimulatorSpeakerRate = usesProcessing && (mode == .live || isInputComparison)
+            #else
+            let testsSimulatorSpeakerRate = false
+            #endif
             try audioSession.setCategory(.playAndRecord, mode: usesProcessing ? .voiceChat : .default)
-            try audioSession.setPreferredSampleRate(48_000)
+            try audioSession.setPreferredSampleRate(testsSimulatorSpeakerRate ? 44_100 : 48_000)
             try audioSession.setActive(true)
             updateAudioRoute(audioSession)
             guard audioSession.isInputAvailable else {
@@ -534,11 +532,17 @@ import UIKit
                             recordInput: !isProbe, processed: usesProcessing, simulatorMonitor: simulatorMonitor,
                             simulatorMonitorBoost: simulatorMonitorBoost)
             updateAudioRoute(audioSession)
+            if testsSimulatorSpeakerRate {
+                let bufferMS = audioSession.ioBufferDuration * 1000
+                let runtimeIO = String(format: "세션 %.0f Hz · I/O 버퍼 %.2f ms", audioSession.sampleRate, bufferMS)
+                report("음성 처리 I/O · 44,100 Hz 요청 · 모드 \(audioSession.mode.rawValue) · \(runtimeIO) · \(audio.hardwareFormats)", level: "INFO")
+            }
             take.processing = simulatorMonitor ? "시뮬레이터 헤드폰 테스트 · " + audio.proof : audio.proof
             take.tuning = effective
             if !isProbe { try disk.save(take) }
             captureID = id
             service = audio
+            if mode == .live { audio.setMicrophoneDelayOnly(microphoneDelayOnly) }
             active = isProbe ? nil : take
             processing = take.processing
             received = false
@@ -550,9 +554,19 @@ import UIKit
                 #else
                 let usesSimulatorThreshold = false
                 #endif
-                let threshold = usesSimulatorThreshold ? min(effective.sentenceThreshold, 0.006) : effective.sentenceThreshold
+                var threshold = usesSimulatorThreshold ? min(effective.sentenceThreshold, 0.006) : effective.sentenceThreshold
+                #if targetEnvironment(simulator)
+                if mode == .live && usesProcessing &&
+                    audioSession.currentRoute.outputs.contains(where: { $0.portType == .builtInSpeaker }) {
+                    threshold = min(threshold, 0.010)
+                }
+                #endif
                 liveSpeechThreshold = Float(threshold)
-                phrase = PhraseDetector(silence: tuning.sentenceSilence, maximum: tuning.sentenceMaximum, threshold: Float(threshold))
+                phrase = PhraseDetector(
+                    silence: mode == .live ? 2 : tuning.sentenceSilence,
+                    maximum: mode == .live ? .infinity : tuning.sentenceMaximum,
+                    threshold: Float(threshold)
+                )
             }
             if mode == .live || mode == .processingKept || mode == .processingBypassed {
                 Task {
@@ -607,28 +621,34 @@ import UIKit
         if mode == .sentence && (seconds >= tuning.sentenceMaximum || (tuning.sentenceAutomatic && phraseEnded)) {
             finishSentence(discardSilent: tuning.sentenceAutomatic && phrase?.speechSeen != true)
         } else if mode == .live && phraseEnded {
-            finishLivePhrase(id, heardVoice: phrase?.speechSeen == true)
+            let heardVoice = phrase?.speechSeen == true
+            if skyDemoID == id || heardVoice {
+                finishLiveRecording(id, heardVoice: heardVoice)
+            }
         }
     }
 
-    private func finishLivePhrase(_ id: UUID, heardVoice: Bool) {
+    private func finishLiveRecording(_ id: UUID, heardVoice: Bool) {
         guard recording, let audio = service else { return }
         let token = openToken
         audio.stopAcceptingLiveInput()
         recording = false
         level = 0
+        let isDemo = skyDemoID == id
         if heardVoice {
-            if skyDemoID == id { showsDemoStar = true }
+            if isDemo { showsDemoStar = true }
             else { voiceStarCount += 1 }
         }
         status = heardVoice ? "별이 남았어요 · 잔향 마무리 중" : "말소리가 감지되지 않았어요"
         Task {
             try? await Task.sleep(for: .seconds(tuning.sentenceSettle))
             guard captureID == id, let token, boundary.owns(token) else { return }
-            finishCapture(
-                reason: heardVoice ? "별이 밤하늘에 남았어요" : "말소리가 감지되지 않았어요",
-                interrupted: false
-            )
+            let reason = heardVoice ? "별이 밤하늘에 남았어요" : "말소리가 감지되지 않았어요"
+            if isDemo {
+                finishCapture(reason: reason, interrupted: false)
+            } else {
+                stop(reason: reason)
+            }
         }
     }
 
@@ -701,10 +721,10 @@ import UIKit
         let ended = Date()
         if captured?.mode == .live {
             let levels = String(
-                format: "실시간 잔향 · 입력 최대 RMS %.5f · 말소리 기준 %.5f · 출력 최대 RMS %.5f · 종료 시 잔향 게인 %.3f",
-                liveInputMaxRMS, liveSpeechThreshold, liveOutputMaxRMS, audio.echoOutputGain
+                format: "실시간 잔향 · 입력 최대 RMS %.5f · 말소리 기준 %.5f · 출력 최대 RMS %.5f · 종료 시 잔향 게인 %.3f · 지연 %.0fms · 딜레이 믹스 %.1f%%",
+                liveInputMaxRMS, liveSpeechThreshold, liveOutputMaxRMS, audio.echoOutputGain, audio.echoDelayMilliseconds, audio.echoWetMix
             )
-            let message = "\(levels) · \(audioRoute)"
+            let message = "\(levels) · \(audioRoute) · 종료 사유: \(reason)"
             report(message, level: "INFO")
             print(message)
             status = reason
@@ -722,6 +742,15 @@ import UIKit
             var failure: String?
             do { try await audio.finish() } catch { failure = error.localizedDescription }
             let continuity = audio.streamReport
+            if let captured, captured.mode == .live || captured.comparisonID != nil {
+                let input = continuity.input.signalSummary(rate: audio.inputMonitorRate)
+                let output = continuity.output.signalSummary(rate: audio.outputMonitorRate)
+                let postAEC = audio.postAECSignalSummary ?? "측정 없음"
+                let message = "\(captured.mode.title) 지직거림 진단 · 시스템 입력 노드 [\(postAEC)] · 입력(증폭·변환 이후) [\(input)] · 엔진 믹서 출력 [\(output)]"
+                report(message, level: "INFO")
+                print(message)
+                status = reason
+            }
             if token == nil || !boundary.owns(token!) || mode == .sentence { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
             if wasSkyDemo {
                 let passed = !interrupted && self.showsDemoStar && demoPeak > 0 && failure == nil
@@ -758,6 +787,12 @@ import UIKit
             do {
                 try disk.save(verified)
                 takes.append(verified)
+                if verified.comparisonID != nil {
+                    let rms = verified.quality?.rms ?? 0
+                    let result = verified.state == .verified ? "녹음 신호 있음" : "비교 보류 · 유효한 녹음 신호 없음"
+                    report(String(format: "%@ · %@ · 파일 RMS %.6f · %@",
+                                  verified.mode.title, result, rms, verified.processing), level: "INFO")
+                }
                 if ownership == session {
                     status = "\(reason) · \(verified.state.label)"
                 }

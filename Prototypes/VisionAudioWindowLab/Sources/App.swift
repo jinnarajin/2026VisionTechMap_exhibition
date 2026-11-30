@@ -31,6 +31,7 @@ import UIKit
 
 private final class WindowPresentation: ObservableObject {
     @Published var showVoiceSettings = false
+    @Published var orbBurst = false
     var openedDeveloperTools = false
 }
 
@@ -39,6 +40,8 @@ struct WindowView: View {
     let developerMode: Bool
     @Environment(\.openWindow) var openWindow
     @StateObject private var presentation = WindowPresentation()
+
+    private var usesOrb: Bool { lab.mode == .live }
 
     var body: some View {
         ZStack {
@@ -56,34 +59,40 @@ struct WindowView: View {
                         Button("음성 및 개인정보", systemImage: "mic") { presentation.showVoiceSettings = true }
                     }
                 }
-                GeometryReader { geometry in
-                    let width = min(420, geometry.size.width - 30)
-                    let opened = lab.phase == .opening || lab.phase == .open
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 7)
-                            .fill(Color(red: 0.04, green: 0.11, blue: 0.14))
-                        if opened {
-                            nightSky
-                                .accessibilityHidden(true)
+                if usesOrb {
+                    recordingOrb
+                } else {
+                    GeometryReader { geometry in
+                        let width = min(420, geometry.size.width - 30)
+                        let opened = lab.phase == .opening || lab.phase == .open
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 7)
+                                .fill(Color(red: 0.04, green: 0.11, blue: 0.14))
+                            if opened {
+                                nightSky
+                                    .accessibilityHidden(true)
+                            }
+                            HStack(spacing: 3) {
+                                shutter.offset(x: opened ? -width * 0.48 : 0)
+                                shutter.offset(x: opened ? width * 0.48 : 0)
+                            }
+                            RoundedRectangle(cornerRadius: 7)
+                                .strokeBorder(.white.opacity(0.75), lineWidth: 3)
                         }
-                        HStack(spacing: 3) {
-                            shutter.offset(x: opened ? -width * 0.48 : 0)
-                            shutter.offset(x: opened ? width * 0.48 : 0)
-                        }
-                        RoundedRectangle(cornerRadius: 7)
-                            .strokeBorder(.white.opacity(0.75), lineWidth: 3)
+                        .frame(width: width, height: min(270, geometry.size.height))
+                        .clipped()
+                        .animation(.easeInOut(duration: opened ? 0.60 : 0.50), value: opened)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityLabel("창문 \(lab.phase.rawValue)")
                     }
-                    .frame(width: width, height: min(270, geometry.size.height))
-                    .clipped()
-                    .animation(.easeInOut(duration: opened ? 0.60 : 0.50), value: opened)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityLabel("창문 \(lab.phase.rawValue)")
                 }
                 HStack(spacing: 12) {
                     if developerMode { Text(lab.phase.rawValue).fontWeight(.semibold) }
                     if lab.recording && !lab.isSkySignalCheck { Label("듣고 있어요", systemImage: "record.circle.fill").foregroundStyle(.red) }
                     Spacer()
-                    Button(lab.phase == .closed ? "창문 열기" : "창문 닫기") {
+                    Button(usesOrb
+                           ? (lab.phase == .closed ? (lab.canCollect ? "녹음 시작" : "밤하늘 보기") : "종료")
+                           : (lab.phase == .closed ? "창문 열기" : "창문 닫기")) {
                         if lab.phase != .closed {
                             lab.stop()
                         } else if lab.canCollect {
@@ -92,7 +101,7 @@ struct WindowView: View {
                             lab.openScenery()
                         }
                     }
-                    .disabled(lab.phase == .closed && lab.working)
+                    .disabled(lab.phase == .closing || (lab.phase == .closed && lab.working))
                     if developerMode {
                         Button("즉시 중지", role: .destructive) { lab.stop(reason: "모든 출력과 새 입력 즉시 중지", interrupted: true) }
                     }
@@ -112,7 +121,7 @@ struct WindowView: View {
                 if developerMode {
                     Text(lab.status).font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
                 } else if lab.phase == .closed && lab.canCollect {
-                    Text("창문이 열리면 이야기를 들려주세요.")
+                    Text(usesOrb ? "준비되면 이야기를 들려주세요." : "창문이 열리면 이야기를 들려주세요.")
                         .font(.footnote).foregroundStyle(.secondary)
                 } else if lab.mode == .sentence && lab.phase == .open && lab.outputActive {
                     Text("메아리가 돌아와요.").font(.footnote).foregroundStyle(.secondary)
@@ -147,6 +156,48 @@ struct WindowView: View {
                 await lab.verifySignedOutGate()
                 lab.runOfflineCheck()
             }
+        }
+    }
+
+    private var recordingOrb: some View {
+        let intensity = lab.recording ? min(Double(lab.level) * 15, 1) : 0
+        return ZStack {
+            nightSky
+            if lab.phase == .opening || lab.recording {
+                Circle()
+                    .fill(.white)
+                    .frame(width: 58, height: 58)
+                    .shadow(color: .white.opacity(0.65 + intensity * 0.35), radius: 14 + intensity * 26)
+                    .scaleEffect(1 + intensity * 0.5)
+                    .animation(.easeOut(duration: 0.14), value: intensity)
+                    .transition(.opacity)
+            }
+            if presentation.orbBurst {
+                ZStack {
+                    ForEach(0..<18) { index in
+                        Circle()
+                            .fill(index.isMultiple(of: 3) ? .cyan : .white)
+                            .frame(width: index.isMultiple(of: 3) ? 6 : 3)
+                            .offset(x: 33)
+                            .rotationEffect(.degrees(Double(index) * 20))
+                    }
+                    Circle().strokeBorder(.white.opacity(0.6), lineWidth: 1)
+                        .frame(width: 58, height: 58)
+                }
+                .transition(.scale(scale: 0.35).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: 420, maxHeight: 270)
+        .clipShape(.rect(cornerRadius: 12))
+        .accessibilityHidden(true)
+        .task(id: lab.voiceStarCount) {
+            guard lab.voiceStarCount > 0 else {
+                presentation.orbBurst = false
+                return
+            }
+            withAnimation(.easeOut(duration: 0.30)) { presentation.orbBurst = true }
+            do { try await Task.sleep(for: .milliseconds(340)) } catch { return }
+            withAnimation(.easeOut(duration: 0.55)) { presentation.orbBurst = false }
         }
     }
 
@@ -245,7 +296,7 @@ struct Controls: View {
                 }
                 .overlay {
                     if lab.visibleTakes.isEmpty {
-                        ContentUnavailableView(lab.account == nil ? "로그인 후 확인" : "저장된 녹음 없음", systemImage: "waveform")
+                        ContentUnavailableView(lab.account == nil ? "관람 시작 후 확인" : "저장된 녹음 없음", systemImage: "waveform")
                     }
                 }
                 .sheet(item: $form.selected) { selection in
@@ -268,7 +319,7 @@ struct Controls: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         Text("진단 결과").font(.title2.bold())
-                        Text("계정과 음성이 없는 최근 500개 로그")
+                        Text("최근 진단 로그 500개")
                         Button("밤하늘 합성 신호 테스트", action: lab.runSkySignalCheck)
                             .disabled(!lab.closedAndIdle)
                         Button("합성 파일 신호 검사 · 마이크·스피커 사용 없음", action: lab.runOfflineCheck)
@@ -286,16 +337,19 @@ struct Controls: View {
             }
         }
         .confirmationDialog("음성 녹음 및 기기 내 보관", isPresented: $form.confirmCreation, titleVisibility: .visible) {
-            Button("동의하고 계정 만들기") { authenticate(create: true, creationConsent: Date()) }
-            Button("동의하지 않음", role: .cancel) { form.password = ""; form.nickname = "" }
+            Button("동의하고 시작") {
+                lab.startVisit(nickname: form.nickname, consentDate: Date())
+                if lab.account != nil { form.nickname = "" }
+            }
+            Button("동의하지 않음", role: .cancel) {}
         } message: {
-            Text("메아리 체험을 위해 닉네임과 비밀번호 인증 정보, 효과 전 음성을 이 기기에 저장합니다. 녹음은 최대 1년 보관하며 본인이 목록에서 삭제할 수 있습니다. 계정 복구는 제공하지 않습니다. 동의하지 않아도 창문에서 밤하늘을 볼 수 있습니다.")
+            Text("메아리 체험을 위해 닉네임과 효과 전 음성을 이 기기에 저장해요. 녹음은 최대 1년 보관하며, 현재 관람 세션에서 재생하거나 삭제할 수 있어요. 세션이 끝나면 닉네임으로 다시 열 수 없어요. 동의하지 않아도 밤하늘을 볼 수 있어요.")
         }
         .confirmationDialog("기기 내 녹음 및 보관", isPresented: $form.confirmConsent, titleVisibility: .visible) {
             Button("설명한 범위에 동의", action: lab.confirmConsent)
             Button("동의하지 않음", role: .cancel) {}
         } message: {
-            Text("창문 완전 열림 후 모드별 구간의 효과 전 입력을 최대 1년 보관합니다. 로그인한 본인만 앱에서 관리할 수 있습니다. 동의 철회 시 새 수집이 즉시 중지되며 기존 파일은 목록에서 직접 삭제할 수 있습니다.")
+            Text("녹음 구간의 효과 전 입력을 최대 1년 보관합니다. 현재 관람 세션에서 녹음을 관리할 수 있습니다. 동의 철회 시 새 수집이 즉시 중지되며 기존 파일은 목록에서 직접 삭제할 수 있습니다.")
         }
         .confirmationDialog("새 수집에 대한 동의를 철회할까요?", isPresented: $form.confirmWithdraw, titleVisibility: .visible) {
             Button("철회하고 즉시 중지", role: .destructive, action: lab.withdraw)
@@ -364,26 +418,19 @@ struct Controls: View {
             VStack(alignment: .leading, spacing: 10) {
                 if let account = lab.account {
                     Text(account.nickname).font(.headline)
-                    Button(visitorOnly ? "로그아웃" : "운영자 세션 종료", role: .destructive, action: lab.endSession)
-                    Text("로그인 후 15분이 지나면 자동 종료됩니다.").font(.caption)
+                    Button("관람 종료", role: .destructive, action: lab.endSession)
+                    Text("관람 시작 15분 뒤 자동 종료돼요.").font(.caption)
                 } else {
                     TextField("닉네임", text: $form.nickname).textInputAutocapitalization(.never)
-                    SecureField("비밀번호 · 8자 이상", text: $form.password)
-                    HStack {
-                        Button("로그인") { authenticate(create: false) }
-                        Button("새 계정 만들기") { form.confirmCreation = true }
-                    }.disabled(!lab.closedAndIdle || !lab.diskAvailable)
-                    Text("이 기기의 실험용 계정입니다. 계정 복구는 지원되지 않습니다.").font(.caption)
+                    Button("관람 시작") { form.confirmCreation = true }
+                        .disabled(!lab.closedAndIdle || !lab.diskAvailable ||
+                                  form.nickname.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private func authenticate(create: Bool, creationConsent: Date? = nil) {
-        lab.login(form.nickname, password: form.password, create: create, creationConsent: creationConsent)
-        form.password = ""
-        form.nickname = ""
-    }
+
 
     private var access: some View {
         GroupBox("음성 및 개인정보") {
@@ -429,20 +476,19 @@ struct Controls: View {
                         .disabled(!lab.closedAndIdle)
                     Text("Mac 출력이 헤드폰으로 설정된 상태에서 켜세요. 시뮬레이터 전용 비교 경로입니다.")
                         .font(.caption).foregroundStyle(.secondary)
-                    if lab.simulatorLiveMonitor {
-                        Button("현재 세션 출력 비교") { lab.checkLiveOutput() }
-                            .disabled(!lab.canCheckLiveOutput)
-                        Text(lab.liveOutputCheckStatus.isEmpty ? "창문이 닫혀 있으면 버튼이 창문을 열고 바로 재생합니다. 시험 중에는 잠시 조용히 있어 주세요." : lab.liveOutputCheckStatus)
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+                    Toggle("마이크 지연음만 듣기", isOn: $lab.microphoneDelayOnly)
+                    Button("현재 세션 출력 비교") { lab.checkLiveOutput() }
+                        .disabled(!lab.canCheckLiveOutput)
+                    Text(lab.liveOutputCheckStatus.isEmpty ? "창문이 닫혀 있으면 버튼이 창문을 열고 바로 재생합니다. 시험 중에는 잠시 조용히 있어 주세요." : lab.liveOutputCheckStatus)
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 #endif
                 Divider()
                 Text("진단 실험").font(.headline)
-                Text("A와 B를 차례로 선택해 각각 창문을 열고 같은 문장을 녹음하세요. 두 조건 모두 무출력이며 녹음은 별도 저장됩니다.")
+                Text("A와 B에서 같은 문장을 녹음하세요. 둘 다 시스템 음성 처리용 경로를 쓰며, B에서만 처리를 우회합니다. 스피커 출력은 음소거됩니다.")
                 HStack {
-                    Button("A · 처리 유지") { lab.selectMode(.processingKept) }
-                    Button("B · 처리 우회") { lab.selectMode(.processingBypassed) }
+                    Button("A · 시스템 음성 처리 켬") { lab.selectMode(.processingKept) }
+                    Button("B · 시스템 음성 처리 우회") { lab.selectMode(.processingBypassed) }
                 }.disabled(!lab.closedAndIdle)
                 Button("임시 시험음 안내") { form.confirmProbe = true }.disabled(!lab.closedAndIdle)
             }.frame(maxWidth: .infinity, alignment: .leading)
@@ -456,17 +502,18 @@ struct Controls: View {
                 slider("딜레이 시간 · 초", \.karaokeDelay, 0.05...0.25, digits: 3)
                 slider("에코 강도", \.karaokeDelayMix, 0...25, digits: 2)
                 Group {
-                    Toggle("자연스러운 잔향만 출력", isOn: setting(\.karaokeNatural))
-                    Toggle("부드러운 잔향", isOn: setting(\.karaokeSoftTail)).disabled(!lab.tuning.karaokeNatural)
+                    Toggle("자연스러운 잔향만 출력", isOn: setting(\.karaokeNatural)).disabled(lab.mode == .live)
+                    Toggle("부드러운 잔향", isOn: setting(\.karaokeSoftTail)).disabled(lab.mode == .live || !lab.tuning.karaokeNatural)
                     Toggle("AGC", isOn: setting(\.karaokeAGC))
                 }.disabled(!lab.closedAndIdle)
-                if !(lab.tuning.karaokeNatural && lab.tuning.karaokeSoftTail) {
+                if lab.mode != .live && !(lab.tuning.karaokeNatural && lab.tuning.karaokeSoftTail) {
                     slider("리버브 wet · %", \.karaokeReverb, 0...30, digits: 2)
                 }
-                let roomMix = lab.simulatorLiveMonitor && lab.mode == .live
-                    ? Int(KaraokeService.simulatorLiveRoomMix) : 80
-                Text("실효 게인 " + lab.tuning.voiceGain.formatted(.number.precision(.fractionLength(4))) + " · " +
-                     (lab.tuning.karaokeNatural && lab.tuning.karaokeSoftTail ? "mediumRoom \(roomMix)%" : "smallRoom"))
+                let room = lab.mode == .live ? "smallRoom \(Int(KaraokeService.liveRoomMix))%" :
+                    (lab.tuning.karaokeNatural && lab.tuning.karaokeSoftTail ? "mediumRoom 80%" : "smallRoom")
+                let gain = lab.mode == .live ? lab.tuning.karaokeMonitor : lab.tuning.voiceGain
+                Text("기본 출력 게인 " + gain.formatted(.number.precision(.fractionLength(4))) + " · " +
+                     room)
                     .font(.caption)
             }
         }
@@ -626,7 +673,6 @@ struct TakeDetail: View {
 
 private final class ControlForm: ObservableObject {
     @Published var nickname = ""
-    @Published var password = ""
     @Published var preset = ""
     @Published var confirmConsent = false
     @Published var confirmCreation = false

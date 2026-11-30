@@ -1,5 +1,4 @@
 import Foundation
-import CryptoKit
 
 enum TakeMode: String, CaseIterable, Codable, Identifiable {
     case live, sentence, silent, processingKept, processingBypassed, probe, effect
@@ -63,8 +62,9 @@ struct ConsentChoice: Codable {
 struct LocalAccount: Codable {
     var id = UUID()
     var nickname: String
-    var salt = UUID().uuidString
-    var digest: String
+    // Retain credential fields when reading and writing older visitor records.
+    var salt: String?
+    var digest: String?
     var recordingConsent: ConsentChoice?
 }
 
@@ -183,19 +183,6 @@ struct LabDisk: Sendable {
         try remove(final)
         try FileManager.default.moveItem(at: staging, to: final)
         return final
-    }
-
-    static func credential(_ password: String, salt: String) -> String {
-        let key = SymmetricKey(data: Data(password.utf8))
-        var message = Data(salt.utf8)
-        message.append(contentsOf: [0, 0, 0, 1])
-        var block = Data(HMAC<SHA256>.authenticationCode(for: message, using: key))
-        var digest = Array(block)
-        for _ in 1..<100_000 {
-            block = Data(HMAC<SHA256>.authenticationCode(for: block, using: key))
-            for (index, byte) in block.enumerated() { digest[index] ^= byte }
-        }
-        return Data(digest).base64EncodedString()
     }
 }
 

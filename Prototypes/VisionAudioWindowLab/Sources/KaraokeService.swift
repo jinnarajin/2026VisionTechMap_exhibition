@@ -5,18 +5,24 @@ import Foundation
 /// all playback through one main mixer, input tap before app-added effects.
 /// Stages 2/3 extend that reference with live mic monitoring (not present in Apple's sample).
 final class KaraokeService {
-    static let simulatorLiveRoomMix: Float = 30
+    static let liveRoomMix: Float = 4
+    static let simulatorSpeakerMonitorTrim = 2.5
+    private static let liveInputGainDB: Float = 6
+    private var liveVoiceMonitor = false
     static let simulatorBoostRange = 1.0...6.0
     static let defaultSimulatorBoost = 5.5
     let engine = AVAudioEngine()
     private var reverb: AVAudioUnitReverb?
     private var delay: AVAudioUnitDelay?
     private let inputAdapter = AVAudioMixerNode()
+    private let liveInputGain = AVAudioUnitEQ(numberOfBands: 0)
     private let silentInput = AVAudioMixerNode()
     private let voiceGain = AVAudioMixerNode()
     private var simulatorMonitor = false
     private var simulatorMonitorBoost = KaraokeService.defaultSimulatorBoost
     var echoOutputGain: Float { voiceGain.outputVolume }
+    var echoDelayMilliseconds: Double { (delay?.delayTime ?? 0) * 1000 }
+    var echoWetMix: Float { delay?.wetDryMix ?? 0 }
 
     func setSimulatorMonitorBoost(_ boost: Double) {
         guard simulatorMonitor, boost.isFinite else { return }
@@ -25,7 +31,9 @@ final class KaraokeService {
     }
 
     private func updateVoiceGain(_ tuning: Tuning) {
-        let gain = simulatorMonitor ? min(tuning.voiceGain, 0.08) * simulatorMonitorBoost : tuning.voiceGain
+        let monitorGain = liveVoiceMonitor ? min(0.2, max(0, tuning.karaokeMonitor)) : tuning.voiceGain
+        var gain = simulatorMonitor ? min(monitorGain, 0.08) * simulatorMonitorBoost : monitorGain
+        if usesSimulatorSpeakerMix { gain *= Self.simulatorSpeakerMonitorTrim }
         voiceGain.outputVolume = stage >= 2 ? Float(gain) : 0
     }
     private let referencePlayer = AVAudioPlayerNode()
@@ -34,8 +42,9 @@ final class KaraokeService {
     private let effectInput = AVAudioMixerNode()
     private var checkMicFeed: AVAudioMixingDestination?
     private var outputCheckID: UUID?
+    private var microphoneDelayOnly = false
 
-    var canCheckLiveOutput: Bool { simulatorMonitor && engine.isRunning && outputCheckID == nil }
+    var canCheckLiveOutput: Bool { liveVoiceMonitor && engine.isRunning && outputCheckID == nil }
 
     private let backgroundGain = AVAudioMixerNode()
     private var backgroundFile: AVAudioFile?
@@ -47,8 +56,20 @@ final class KaraokeService {
     private var lastInputReport: Int64 = 0
     private var outputFrames: Int64 = 0
     private var lastOutputReport: Int64 = 0
+    private var liveInputWindowMaxRMS: Float = 0
+    private var liveOutputWindowMaxRMS: Float = 0
     private var inputContinuity=StreamContinuity()
+    private var postAECContinuity = StreamContinuity()
+    private var postAECRate: Double?
+    private var postAECTapInstalled = false
+
+    var postAECSignalSummary: String? {
+        guard let postAECRate, postAECContinuity.frames > 0 else { return nil }
+        return postAECContinuity.signalSummary(rate: postAECRate)
+    }
     private var outputContinuity=StreamContinuity()
+    var inputMonitorRate: Double { ioFormat?.sampleRate ?? 48_000 }
+    private(set) var outputMonitorRate: Double = 48_000
     private(set) var softerTail=false
     private var lastApplied:Tuning?
     private var roomMixOverride: Float?
@@ -83,7 +104,7 @@ final class KaraokeService {
         }
         engine.disconnectNodeOutput(input)
         engine.disconnectNodeOutput(engine.mainMixerNode)
-        engine.connect(input, to: inputAdapter, format: inputFormat)
+        engine.connect(input, to: liveVoiceMonitor ? liveInputGain : inputAdapter, format: inputFormat)
         engine.connect(engine.mainMixerNode, to: output, format: outputFormat)
         do {
             try engine.start()
@@ -98,6 +119,12 @@ final class KaraokeService {
         }
     }
 
+    var hardwareFormats: String {
+        let input = engine.inputNode.outputFormat(forBus: 0)
+        let output = engine.outputNode.outputFormat(forBus: 0)
+        return "입력 노드 \(input.sampleRate)Hz/\(input.channelCount)ch · 출력 노드 \(output.sampleRate)Hz/\(output.channelCount)ch"
+    }
+
     private func logEngineState(_ point: String) {
         let input = engine.inputNode.outputFormat(forBus: 0)
         let output = engine.outputNode.inputFormat(forBus: 0)
@@ -107,7 +134,7 @@ final class KaraokeService {
 
 
     func start(url: URL, tuning: Tuning, background: URL? = nil, muted: Bool = false, bypassVoiceProcessing: Bool = false, recordInput: Bool = true, processed: Bool = true, simulatorMonitor: Bool = false, simulatorMonitorBoost: Double = KaraokeService.defaultSimulatorBoost) throws {
-        guard !bypassVoiceProcessing || (processed && muted && tuning.karaokeStage == 1 && background == nil) else { throw NSError(domain:"Karaoke",code:7,userInfo:[NSLocalizedDescriptionKey:"음성 처리 우회는 스피커·배경음 없는 진단에서만 허용합니다."]) }
+        guard !bypassVoiceProcessing || (processed && muted && (1...2).contains(tuning.karaokeStage) && background == nil) else { throw NSError(domain:"Karaoke",code:7,userInfo:[NSLocalizedDescriptionKey:"음성 처리 우회는 스피커·배경음 없는 진단에서만 허용합니다."]) }
         guard !engine.isRunning else { throw NSError(domain: "Karaoke",code:1) }
         guard [48000.0,16000,8000].contains(tuning.karaokeSampleRate) else { throw NSError(domain:"Karaoke",code:5,userInfo:[NSLocalizedDescriptionKey:"지원하는 모노 client 샘플레이트를 선택해주세요."]) }
         if simulatorMonitor {
@@ -137,7 +164,7 @@ final class KaraokeService {
         if processed {
             try input.setVoiceProcessingEnabled(true)
             if configurationObserver != nil { logEngineState("음성 처리 켠 직후") }
-        } else if !simulatorMonitor && (!muted || tuning.karaokeStage != 1) {
+        } else if !simulatorMonitor && (!muted || background != nil || !(1...2).contains(tuning.karaokeStage)) {
             throw NSError(domain: "Karaoke", code: 11)
         }
         let inputFormat = input.outputFormat(forBus: 0)
@@ -156,8 +183,30 @@ final class KaraokeService {
         ioFormat = format; stage = min(3,max(1,tuning.karaokeStage))
         diagnostic?("AEC 설정 후 장치: input=\(input.outputFormat(forBus:0)) · output=\(engine.outputNode.inputFormat(forBus:0)) · client=\(format.sampleRate)Hz/mono · stage=\(stage)")
         engine.attach(inputAdapter)
-        engine.connect(input, to: inputAdapter, format: nil)
+        if stage >= 2 {
+            engine.attach(liveInputGain)
+            liveInputGain.globalGain = Self.liveInputGainDB
+            engine.connect(input, to: liveInputGain, format: inputFormat)
+            engine.connect(liveInputGain, to: inputAdapter, format: inputFormat)
+            diagnostic?("실시간 잔향 · AEC 이후 입력 게인 +\(Int(Self.liveInputGainDB)) dB")
+        } else {
+            engine.connect(input, to: inputAdapter, format: nil)
+        }
         try prepareGraph(source: inputAdapter, format: format, url: url, tuning: tuning, background: background, recordInput: recordInput, measureInput: true)
+        #if targetEnvironment(simulator)
+        if liveVoiceMonitor {
+            input.installTap(onBus: 0, bufferSize: 256, format: nil) { [weak self] buffer, time in
+                guard let self, let samples = buffer.floatChannelData?[0] else { return }
+                self.postAECRate = buffer.format.sampleRate
+                self.postAECContinuity.observe(
+                    sampleTime: time.isSampleTimeValid ? time.sampleTime : nil,
+                    samples: samples,
+                    count: Int(buffer.frameLength)
+                )
+            }
+            postAECTapInstalled = true
+        }
+        #endif
         apply(tuning,muted:muted)
         engine.prepare()
         do {
@@ -188,7 +237,7 @@ final class KaraokeService {
                     NSLocalizedDescriptionKey: "음성 처리 상태를 확인하는 동안 엔진이 중지되었습니다."
                 ])
             }
-            proof = "입력 AEC=\(input.isVoiceProcessingEnabled) / 출력 AEC=\(engine.outputNode.isVoiceProcessingEnabled) / 엔진 실행=\(engine.isRunning) / \(format.sampleRate)Hz 모노 / 효과 경로 음성 처리=\(processed && !input.isVoiceProcessingBypassed) / 처리 우회=\(input.isVoiceProcessingBypassed) / AGC=\(processed ? String(input.isVoiceProcessingAGCEnabled) : "해당 없음") / 잔향만=\(natural) / 단계 \(stage) · 음향 제거 성능은 별도 검증"
+            proof = "입력 AEC=\(input.isVoiceProcessingEnabled) / 출력 AEC=\(engine.outputNode.isVoiceProcessingEnabled) / 엔진 실행=\(engine.isRunning) / \(format.sampleRate)Hz 모노 / 효과 경로 음성 처리=\(processed && !input.isVoiceProcessingBypassed) / 처리 우회=\(input.isVoiceProcessingBypassed) / AGC=\(processed ? String(input.isVoiceProcessingAGCEnabled) : "해당 없음") / 잔향만=\(natural && !liveVoiceMonitor) / 단계 \(stage) · 음향 제거 성능은 별도 검증"
             if engine.isRunning, stage == 3, backgroundFile != nil { referencePlayer.play() }
             if configurationObserver != nil, !engine.isRunning {
                 DispatchQueue.main.async { [weak self] in self?.recoverAfterConfigurationChange() }
@@ -199,6 +248,7 @@ final class KaraokeService {
     func prepareGraph(source: AVAudioNode, format: AVAudioFormat, url: URL, tuning: Tuning, background: URL? = nil, recordInput: Bool = true, measureInput: Bool = false, roomMixOverride: Float? = nil) throws {
         self.roomMixOverride = roomMixOverride
         ioFormat = format; stage = min(3,max(1,tuning.karaokeStage)); natural=tuning.karaokeNatural;softerTail=natural && tuning.karaokeSoftTail
+        liveVoiceMonitor = measureInput && stage >= 2
         let capture = recordInput ? try CaptureWriter(url:url,settings:format.settings) : nil
         writer = capture; capture?.onFailure = { [weak self] message in self?.onFailure?(message) }
         engine.attach(referencePlayer); engine.attach(backgroundGain); engine.attach(probePlayer)
@@ -216,7 +266,7 @@ final class KaraokeService {
             engine.attach(reverb); engine.attach(delay); engine.attach(voiceGain)
             let effectFormat=AVAudioFormat(standardFormatWithSampleRate:format.sampleRate,channels:2)!
             var effectSource = source
-            if simulatorMonitor {
+            if liveVoiceMonitor {
                 engine.attach(effectInput)
                 engine.attach(effectProbePlayer)
                 engine.connect(source, to: effectInput, fromBus: 0, toBus: 0, format: format)
@@ -224,9 +274,8 @@ final class KaraokeService {
                 checkMicFeed = (source as? AVAudioMixerNode)?.destination(forMixer: effectInput, bus: 0)
                 effectSource = effectInput
             }
-            if natural {
-                // Delay is fully wet: no immediate copy of the user's voice reaches the speakers.
-                // Reverb follows the delay, retaining a clean delayed voice plus a room tail.
+            if natural || liveVoiceMonitor {
+                // The live path keeps the direct voice in the delay unit’s dry mix.
                 engine.connect(effectSource,to:delay,format:format)
                 engine.connect(delay,to:reverb,format:format)
                 engine.connect(reverb,to:voiceGain,format:effectFormat)
@@ -236,7 +285,7 @@ final class KaraokeService {
                 engine.connect(delay,to:voiceGain,format:effectFormat)
             }
             engine.connect(voiceGain,to:engine.mainMixerNode,fromBus:0,toBus:engine.mainMixerNode.nextAvailableInputBus,format:effectFormat)
-            reverb.loadFactoryPreset(softerTail ? .mediumRoom : .smallRoom)
+            reverb.loadFactoryPreset(softerTail && !liveVoiceMonitor ? .mediumRoom : .smallRoom)
         }
         if stage == 1 && measureInput {
             engine.attach(silentInput)
@@ -258,10 +307,15 @@ final class KaraokeService {
             do { guard try capture?.write(b) != false else { return } } catch { self?.onFailure?(error.localizedDescription); return }
             guard let self, let p = b.floatChannelData?[0] else { return }
             self.inputFrames += Int64(b.frameLength)
-            if self.inputFrames >= self.lastInputReport {
-                var sum:Float=0; for i in 0..<Int(b.frameLength) { sum += p[i]*p[i] }
-                self.lastInputReport = self.inputFrames+Int64(format.sampleRate/15)
-                self.meter?(Double(self.inputFrames)/format.sampleRate,sqrt(sum/Float(max(1,b.frameLength))))
+            let shouldReport = self.inputFrames >= self.lastInputReport
+            if self.liveVoiceMonitor || shouldReport {
+                let rms = Self.bufferRMS(p, count: Int(b.frameLength))
+                self.liveInputWindowMaxRMS = max(self.liveInputWindowMaxRMS, rms)
+            }
+            if shouldReport {
+                self.lastInputReport = self.inputFrames + Int64(format.sampleRate / 15)
+                self.meter?(Double(self.inputFrames) / format.sampleRate, self.liveInputWindowMaxRMS)
+                self.liveInputWindowMaxRMS = 0
             }
         }
         tapSource = source; tapped = true
@@ -269,12 +323,18 @@ final class KaraokeService {
         if measureInput {
         engine.mainMixerNode.installTap(onBus:0,bufferSize:256,format:nil) { [weak self] b,time in
             guard let self,let p=b.floatChannelData?[0] else{return}
+            self.outputMonitorRate = b.format.sampleRate
             self.outputContinuity.observe(sampleTime:time.isSampleTimeValid ? time.sampleTime:nil,samples:p,count:Int(b.frameLength))
             self.outputFrames += Int64(b.frameLength)
-            if self.outputFrames >= self.lastOutputReport {
-                var sum:Float=0;for i in 0..<Int(b.frameLength){sum += p[i]*p[i]}
-                self.lastOutputReport=self.outputFrames+Int64(b.format.sampleRate/15)
-                self.outputMeter?(sqrt(sum/Float(max(1,b.frameLength))))
+            let shouldReport = self.outputFrames >= self.lastOutputReport
+            if self.liveVoiceMonitor || shouldReport {
+                self.liveOutputWindowMaxRMS = max(self.liveOutputWindowMaxRMS,
+                                                  Self.bufferRMS(p, count: Int(b.frameLength)))
+            }
+            if shouldReport {
+                self.lastOutputReport = self.outputFrames + Int64(b.format.sampleRate / 15)
+                self.outputMeter?(self.liveOutputWindowMaxRMS)
+                self.liveOutputWindowMaxRMS = 0
             }
         }
         outputTapped = true
@@ -282,6 +342,12 @@ final class KaraokeService {
         lastApplied = nil
         apply(tuning)
     }
+    private static func bufferRMS(_ samples: UnsafePointer<Float>, count: Int) -> Float {
+        var sum: Float = 0
+        for index in 0..<count { sum += samples[index] * samples[index] }
+        return sqrt(sum / Float(max(1, count)))
+    }
+
     private func scheduleBackground() {
         guard let file=backgroundFile else{return};let token=generation
         referencePlayer.scheduleFile(file,at:nil,completionCallbackType:.dataPlayedBack){[weak self] _ in
@@ -304,7 +370,7 @@ final class KaraokeService {
         buffer.frameLength = buffer.frameCapacity
         for frame in 0..<Int(buffer.frameLength) {
             let time = Double(frame) / format.sampleRate
-            let envelope = max(0, min(1, time / 0.015, (0.24 - time) / 0.04))
+            let envelope = max(0, min(1, time / 0.005, (0.035 - time) / 0.01))
             channel[frame] = Float(0.22 * envelope * sin(2 * Double.pi * 520 * time))
         }
         let id = UUID()
@@ -322,9 +388,14 @@ final class KaraokeService {
             report(engine.isRunning ? "비교 재생 완료" : "오디오 엔진이 중지되어 비교가 끝났습니다.")
             return
         }
-        report(["1/3 · 직접음", "2/3 · 딜레이만", "3/3 · 현재 잔향"][step])
+        report(["1/3 · 직접음", "2/3 · 지연음만", "3/3 · 현재 잔향"][step])
         updateReverb()
-        if step == 1 { reverb?.wetDryMix = 0 }
+        if step == 1 {
+            reverb?.wetDryMix = 0
+            delay?.wetDryMix = 100
+        } else if let tuning = lastApplied {
+            delay?.wetDryMix = liveDelayMix(tuning)
+        }
         let player = step == 0 ? probePlayer : effectProbePlayer
         if step == 0 { probePlayer.volume = voiceGain.outputVolume }
         player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
@@ -351,7 +422,19 @@ final class KaraokeService {
         effectProbePlayer.stop()
         probePlayer.volume = 1
         checkMicFeed?.volume = 1
-        updateReverb()
+        restoreLiveMix()
+    }
+
+    func setMicrophoneDelayOnly(_ enabled: Bool) {
+        microphoneDelayOnly = enabled
+        guard outputCheckID == nil else { return }
+        restoreLiveMix()
+    }
+
+    private func restoreLiveMix() {
+        guard liveVoiceMonitor, let tuning = lastApplied else { return }
+        delay?.wetDryMix = microphoneDelayOnly ? 100 : liveDelayMix(tuning)
+        reverb?.wetDryMix = microphoneDelayOnly ? 0 : reverbMix(for: tuning)
     }
 
     private func updateReverb() {
@@ -360,8 +443,23 @@ final class KaraokeService {
     }
     private func reverbMix(for tuning: Tuning) -> Float {
         if let roomMixOverride { return roomMixOverride }
-        if softerTail { return simulatorMonitor ? Self.simulatorLiveRoomMix : 80 }
+        if liveVoiceMonitor { return Self.liveRoomMix }
+        if softerTail { return 80 }
         return Float(min(30, max(0, tuning.karaokeReverb)))
+    }
+
+    private var usesSimulatorSpeakerMix: Bool {
+        #if targetEnvironment(simulator)
+        liveVoiceMonitor && !simulatorMonitor &&
+            AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .builtInSpeaker }
+        #else
+        false
+        #endif
+    }
+
+    private func liveDelayMix(_ tuning: Tuning) -> Float {
+        let mix = min(25, max(0, tuning.karaokeDelayMix))
+        return Float(usesSimulatorSpeakerMix ? min(40, mix * 2) : mix)
     }
 
     func startBackground() { if stage==3 { referencePlayer.play() } }
@@ -369,16 +467,16 @@ final class KaraokeService {
         // Stage and graph topology are fixed for the capture. Update only changed DSP parameters.
         let previous = lastApplied
         if outputCheckID == nil && (previous == nil || (!softerTail && previous?.karaokeReverb != t.karaokeReverb)) {
-            reverb?.wetDryMix = reverbMix(for: t)
+            reverb?.wetDryMix = microphoneDelayOnly ? 0 : reverbMix(for: t)
         }
         if previous?.karaokeDelay != t.karaokeDelay {
             delay?.delayTime = min(0.25, max(0.05, t.karaokeDelay))
         }
         if previous == nil { delay?.feedback = 0 }
-        if previous == nil || (!natural && previous?.karaokeDelayMix != t.karaokeDelayMix) {
-            delay?.wetDryMix = natural ? 100 : Float(min(25, max(0, t.karaokeDelayMix)))
+        if outputCheckID == nil && (previous == nil || previous?.karaokeDelayMix != t.karaokeDelayMix) {
+            delay?.wetDryMix = microphoneDelayOnly || (natural && !liveVoiceMonitor) ? 100 : liveDelayMix(t)
         }
-        if previous?.voiceGain != t.voiceGain {
+        if previous?.voiceGain != t.voiceGain || previous?.karaokeMonitor != t.karaokeMonitor {
             updateVoiceGain(t)
         }
         if previous?.backgroundVolume != t.backgroundVolume {
@@ -406,6 +504,10 @@ final class KaraokeService {
         }
         endOutputCheck();writer?.stopAccepting();engine.mainMixerNode.outputVolume=0;engine.stop();generation=UUID();referencePlayer.stop();probePlayer.stop()}
     private func removeTaps(){
+        if postAECTapInstalled {
+            engine.inputNode.removeTap(onBus: 0)
+            postAECTapInstalled = false
+        }
         if tapped{tapSource?.removeTap(onBus:0);tapSource=nil;tapped=false}
         if outputTapped{engine.mainMixerNode.removeTap(onBus:0);outputTapped=false}
     }
