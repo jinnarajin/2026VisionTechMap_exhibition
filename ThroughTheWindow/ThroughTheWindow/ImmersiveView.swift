@@ -55,7 +55,10 @@ struct ImmersiveView: View {
             // 달
             let moonPosition: SIMD3<Float> = [0, 10, -30]
             let moonMesh = MeshResource.generateSphere(radius: 5)
-            let moonMaterial = UnlitMaterial(color: .white)
+            var moonMaterial = UnlitMaterial(color: .white)
+            if let moonTexture = try? await TextureResource(named: "lroc_color_2k") {
+                moonMaterial = UnlitMaterial(texture: moonTexture)
+            }
             let moonEntity = ModelEntity(mesh: moonMesh, materials: [moonMaterial])
             moonEntity.position = moonPosition
             content.add(moonEntity)
