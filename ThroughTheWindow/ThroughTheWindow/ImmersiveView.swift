@@ -60,9 +60,12 @@ struct ImmersiveView: View {
             moonEntity.position = moonPosition
             content.add(moonEntity)
             
-            //달빛
+            // 달빛
             let moonLight = Entity()
+            // 빛
             moonLight.components.set(DirectionalLightComponent(color:.white, intensity: 1000))
+            // 그림자
+            moonLight.components.set(DirectionalLightComponent.Shadow())
             moonLight.look(at: .zero, from: moonPosition, relativeTo:nil)
             content.add(moonLight)
 
