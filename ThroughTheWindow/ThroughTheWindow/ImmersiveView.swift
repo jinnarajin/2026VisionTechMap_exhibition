@@ -50,6 +50,19 @@ struct ImmersiveView: View {
             let sideX = roomWidth / 2 - wallThickness / 2
             addBox(width: wallThickness, height: roomHeight, depth: sideWallLength, position: [-sideX, wallY, 0])  // 왼쪽 (-X)
             addBox(width: wallThickness, height: roomHeight, depth: sideWallLength, position: [sideX, wallY, 0])   // 오른쪽 (+X)
+            
+            // 달
+            let moonPosition: SIMD3<Float> = [0, 10, -30]
+            let moonMesh = MeshResource.generateSphere(radius: 5)
+            let moonMaterial = UnlitMaterial(color: .white)
+            let moonEntity = ModelEntity(mesh: moonMesh, materials: [moonMaterial])
+            moonEntity.position = moonPosition
+            content.add(moonEntity)
+            
+            //달빛
+            
+            
+            
         }
     }
 }
