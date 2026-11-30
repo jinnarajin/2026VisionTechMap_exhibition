@@ -13,13 +13,37 @@ struct ImmersiveView: View {
 
     var body: some View {
         RealityView { content in
-            // Add the initial RealityKit content
-            if let immersiveContentEntity = try? await Entity(named: "Immersive", in: realityKitContentBundle) {
-                content.add(immersiveContentEntity)
+            // 방 크기 (미터)
+            let roomWidth: Float = 3      // 좌우 (X)
+            let roomDepth: Float = 3      // 앞뒤 (Z)
+            let roomHeight: Float = 2.5   // 천장 높이 (Y)
+            let wallThickness: Float = 0.1
 
-                // Put skybox here.  See example in World project available at
-                // https://developer.apple.com/
+            // 바닥과 벽이 함께 쓰는 어두운 재질
+            let roomMaterial = SimpleMaterial(color: .darkGray,roughness: 1.0, isMetallic: false)
+
+            // 상자 하나를 만들어 위치에 놓는 반복 작업을 함수로 묶음
+            func addBox(width: Float, height: Float, depth: Float, position: SIMD3<Float>) {
+                let mesh = MeshResource.generateBox(width: width, height: height, depth: depth)
+                let box = ModelEntity(mesh: mesh, materials: [roomMaterial])
+                box.position = position
+                content.add(box)
             }
+
+            // 바닥: 내 발밑(원점)이 방 한가운데
+            addBox(width: roomWidth, height: 0.01, depth: roomDepth, position: [0, 0, 0])
+
+            // 앞벽과 뒷벽: 방 폭 전체 길이
+            let wallY = roomHeight / 2  // 상자 위치는 중심점이라 높이의 절반만큼 올림
+            let frontBackZ = roomDepth / 2 - wallThickness / 2
+            addBox(width: roomWidth, height: roomHeight, depth: wallThickness, position: [0, wallY, -frontBackZ])  // 앞 (-Z)
+            addBox(width: roomWidth, height: roomHeight, depth: wallThickness, position: [0, wallY, frontBackZ])   // 뒤 (+Z)
+
+            // 왼쪽 벽과 오른쪽 벽: 앞뒤 벽 사이에 끼워서 모서리가 겹치지 않게
+            let sideWallLength = roomDepth - wallThickness * 2
+            let sideX = roomWidth / 2 - wallThickness / 2
+            addBox(width: wallThickness, height: roomHeight, depth: sideWallLength, position: [-sideX, wallY, 0])  // 왼쪽 (-X)
+            addBox(width: wallThickness, height: roomHeight, depth: sideWallLength, position: [sideX, wallY, 0])   // 오른쪽 (+X)
         }
     }
 }
