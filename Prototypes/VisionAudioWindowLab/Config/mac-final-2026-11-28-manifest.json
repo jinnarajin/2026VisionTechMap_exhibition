@@ -1,0 +1,46 @@
+{
+  "title": "Mac 최종 프리셋",
+  "snapshotDate": "2026-11-28",
+  "nativePresetID": "D5398969-CFE3-4CA1-BCE4-E3E517B57B8E",
+  "nativePresetName": "Mac   2026-11-28",
+  "settingsMatchVerified": true,
+  "tuningFile": "mac-final-2026-11-28.json",
+  "referenceDevice": "MacBook Pro Microphone / MacBook Pro Speakers",
+  "active": {
+    "mode": "AEC stage 2, natural delayed voice + softer reverb tail",
+    "sampleRateHz": 48000,
+    "channels": 1,
+    "AEC": true,
+    "voiceProcessingBypassed": false,
+    "AGC": false,
+    "monitorSlider": 0.19144726138828638,
+    "delaySeconds": 0.12,
+    "echoStrengthSlider": 17.999127236984812,
+    "reverbPreset": "mediumRoom",
+    "reverbWetPercent": 80,
+    "delayWetPercent": 100,
+    "delayFeedbackPercent": 0,
+    "effectiveVoiceGain": 0.13783534467600225,
+    "backgroundPlaying": false
+  },
+  "inactiveStoredValues": {
+    "karaokeReverb": 5.847681670281996,
+    "backgroundVolume": 0.2,
+    "legacyFields": [
+      "delay",
+      "feedback",
+      "wet",
+      "volume",
+      "fadeIn",
+      "fadeOut"
+    ]
+  },
+  "limits": [
+    "User accepted Mac sound on built-in microphone/speakers; not a full exhibition validation.",
+    "External monitor/EarPods mechanical sound cause remains unconfirmed.",
+    "Softer tail is output mitigation, not reconstruction of missing speech.",
+    "Input/output tap continuity does not verify downstream hardware or AEC speech quality.",
+    "No Vision Pro or visionOS simulator validation performed.",
+    "Real voice recordings, accounts and credentials are excluded from this snapshot."
+  ]
+}
