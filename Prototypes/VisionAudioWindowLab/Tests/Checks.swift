@@ -57,6 +57,17 @@ import Foundation
         let source = URL(filePath: "Config/mac-final-2026-11-28.json")
         let tuning = try JSONDecoder().decode(Tuning.self, from: Data(contentsOf: source))
         try expect(abs(tuning.voiceGain - 0.13783534467600225) < 1e-12, "Mac gain mapping")
+        var livePhrase = PhraseDetector(silence: 2, maximum: .infinity, threshold: 0.01)
+        for _ in 0..<2 {
+            for time in [0.1, 0.2, 0.3] {
+                try expect(!livePhrase.observe(seconds: time, rms: 0.02), "live speech stays open")
+            }
+            try expect(!livePhrase.observe(seconds: 1.4, rms: 0), "live pause shorter than two seconds")
+            try expect(livePhrase.observe(seconds: 2.4, rms: 0) && livePhrase.speechSeen,
+                       "live phrase ends after silence")
+            livePhrase.reset()
+            try expect(!livePhrase.speechSeen, "live detector rearms for the next phrase")
+        }
         try expect(tuning.karaokeDelay == 0.12 && tuning.karaokeNatural && tuning.karaokeSoftTail && !tuning.karaokeAGC,
                    "Mac baseline")
         let preset = Preset(name: "Reference", tuning: tuning)

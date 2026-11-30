@@ -24,6 +24,10 @@ struct PhraseDetector {
     private(set) var voicedReports = 0
     private var lastVoice = 0.0
     var speechSeen: Bool { voicedReports >= 3 }
+    mutating func reset() {
+        voicedReports = 0
+        lastVoice = 0
+    }
     mutating func observe(seconds: Double, rms: Float) -> Bool {
         if rms >= threshold { voicedReports += 1; lastVoice = seconds }
         return seconds >= maximum || (speechSeen && seconds >= 0.6 && seconds-lastVoice >= silence)
