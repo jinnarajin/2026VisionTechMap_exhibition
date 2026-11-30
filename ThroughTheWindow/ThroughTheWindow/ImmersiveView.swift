@@ -20,7 +20,7 @@ struct ImmersiveView: View {
             let wallThickness: Float = 0.1
 
             // 바닥과 벽이 함께 쓰는 어두운 재질
-            let roomMaterial = SimpleMaterial(color: .darkGray, isMetallic: false)
+            let roomMaterial = SimpleMaterial(color: .darkGray,roughness: 1.0, isMetallic: false)
 
             // 상자 하나를 만들어 위치에 놓는 반복 작업을 함수로 묶음
             func addBox(width: Float, height: Float, depth: Float, position: SIMD3<Float>) {
