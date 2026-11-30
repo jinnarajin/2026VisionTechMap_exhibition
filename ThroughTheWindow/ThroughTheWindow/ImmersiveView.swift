@@ -31,8 +31,9 @@ struct ImmersiveView: View {
                 content.add(box)
             }
 
-            // 바닥: 내 발밑(원점)이 방 한가운데
+            // 바닥과 천장: 내 발밑(원점)이 방 한가운데, 천장은 같은 크기로 천장 높이에
             addBox(width: roomWidth, height: 0.01, depth: roomDepth, position: [0, 0, 0])
+            addBox(width: roomWidth, height: 0.01, depth: roomDepth, position: [0, roomHeight, 0])
 
             // 앞벽: 가운데 통창을 비우고 양옆 조각 2개 / 뒷벽: 방 폭 전체 길이
             let wallY = roomHeight / 2  // 상자 위치는 중심점이라 높이의 절반만큼 올림
@@ -50,6 +51,28 @@ struct ImmersiveView: View {
             let sideX = roomWidth / 2 - wallThickness / 2
             addBox(width: wallThickness, height: roomHeight, depth: sideWallLength, position: [-sideX, wallY, 0])  // 왼쪽 (-X)
             addBox(width: wallThickness, height: roomHeight, depth: sideWallLength, position: [sideX, wallY, 0])   // 오른쪽 (+X)
+            
+            // 달
+            let moonPosition: SIMD3<Float> = [0, 10, -30]
+            let moonMesh = MeshResource.generateSphere(radius: 5)
+            var moonMaterial = UnlitMaterial(color: .white)
+            if let moonTexture = try? await TextureResource(named: "lroc_color_2k") {
+                moonMaterial = UnlitMaterial(texture: moonTexture)
+            }
+            let moonEntity = ModelEntity(mesh: moonMesh, materials: [moonMaterial])
+            moonEntity.position = moonPosition
+            content.add(moonEntity)
+            
+            // 달빛
+            let moonLight = Entity()
+            // 빛
+            moonLight.components.set(DirectionalLightComponent(color:.white, intensity: 1000))
+            // 그림자
+            moonLight.components.set(DirectionalLightComponent.Shadow())
+            moonLight.look(at: .zero, from: moonPosition, relativeTo:nil)
+            content.add(moonLight)
+
+            
         }
     }
 }
