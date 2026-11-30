@@ -36,6 +36,9 @@ import UIKit
     @Published var simulatorMonitorBoost = KaraokeService.defaultSimulatorBoost {
         didSet { service?.setSimulatorMonitorBoost(simulatorMonitorBoost) }
     }
+    @Published var liveReverbMakeup = KaraokeService.defaultLiveReverbMakeup {
+        didSet { service?.setLiveReverbMakeup(liveReverbMakeup) }
+    }
     @Published private(set) var liveOutputCheckStatus = ""
     private var startWithOutputCheck = false
     private var outputCheckRunning = false
@@ -542,7 +545,10 @@ import UIKit
             if !isProbe { try disk.save(take) }
             captureID = id
             service = audio
-            if mode == .live { audio.setMicrophoneDelayOnly(microphoneDelayOnly) }
+            if mode == .live {
+                audio.setMicrophoneDelayOnly(microphoneDelayOnly)
+                audio.setLiveReverbMakeup(liveReverbMakeup)
+            }
             active = isProbe ? nil : take
             processing = take.processing
             received = false

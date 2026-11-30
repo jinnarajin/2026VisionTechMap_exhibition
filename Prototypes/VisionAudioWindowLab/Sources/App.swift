@@ -476,7 +476,7 @@ struct Controls: View {
                         .disabled(!lab.closedAndIdle)
                     Text("Mac 출력이 헤드폰으로 설정된 상태에서 켜세요. 시뮬레이터 전용 비교 경로입니다.")
                         .font(.caption).foregroundStyle(.secondary)
-                    Toggle("마이크 지연음만 듣기", isOn: $lab.microphoneDelayOnly)
+                    Toggle("잔향 없이 지연음만 듣기", isOn: $lab.microphoneDelayOnly)
                     Button("현재 세션 출력 비교") { lab.checkLiveOutput() }
                         .disabled(!lab.canCheckLiveOutput)
                     Text(lab.liveOutputCheckStatus.isEmpty ? "창문이 닫혀 있으면 버튼이 창문을 열고 바로 재생합니다. 시험 중에는 잠시 조용히 있어 주세요." : lab.liveOutputCheckStatus)
@@ -499,8 +499,16 @@ struct Controls: View {
         GroupBox("목소리와 잔향") {
             VStack(alignment: .leading, spacing: 12) {
                 slider("목소리 출력", \.karaokeMonitor, 0...0.2, digits: 3)
+                if lab.mode == .live {
+                    LabeledContent("울림 크기", value: String(format: "×%.2f", lab.liveReverbMakeup))
+                    Slider(value: $lab.liveReverbMakeup, in: KaraokeService.liveReverbMakeupRange, step: 0.5) {
+                        Text("울림 크기")
+                    }
+                    Text("조금씩 올리다가 삐 소리가 나거나 소리가 찢어지면 한 칸 내리세요.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 slider("딜레이 시간 · 초", \.karaokeDelay, 0.05...0.25, digits: 3)
-                slider("에코 강도", \.karaokeDelayMix, 0...25, digits: 2)
+                slider("에코 강도", \.karaokeDelayMix, 0...25, digits: 2).disabled(lab.mode == .live)
                 Group {
                     Toggle("자연스러운 잔향만 출력", isOn: setting(\.karaokeNatural)).disabled(lab.mode == .live)
                     Toggle("부드러운 잔향", isOn: setting(\.karaokeSoftTail)).disabled(lab.mode == .live || !lab.tuning.karaokeNatural)
@@ -509,9 +517,9 @@ struct Controls: View {
                 if lab.mode != .live && !(lab.tuning.karaokeNatural && lab.tuning.karaokeSoftTail) {
                     slider("리버브 wet · %", \.karaokeReverb, 0...30, digits: 2)
                 }
-                let room = lab.mode == .live ? "smallRoom \(Int(KaraokeService.liveRoomMix))%" :
+                let room = lab.mode == .live ? "\(KaraokeService.liveRoomName) \(Int(KaraokeService.liveRoomMix))% · 원음 없음" :
                     (lab.tuning.karaokeNatural && lab.tuning.karaokeSoftTail ? "mediumRoom 80%" : "smallRoom")
-                let gain = lab.mode == .live ? lab.tuning.karaokeMonitor : lab.tuning.voiceGain
+                let gain = lab.mode == .live ? KaraokeService.liveOutputGain(lab.tuning, makeup: lab.liveReverbMakeup) : lab.tuning.voiceGain
                 Text("기본 출력 게인 " + gain.formatted(.number.precision(.fractionLength(4))) + " · " +
                      room)
                     .font(.caption)

@@ -5,7 +5,30 @@ import Foundation
 /// all playback through one main mixer, input tap before app-added effects.
 /// Stages 2/3 extend that reference with live mic monitoring (not present in Apple's sample).
 final class KaraokeService {
-    static let liveRoomMix: Float = 4
+    /// Live output is the room tail only. The visitor already hears their own direct voice,
+    /// so no dry or discretely delayed copy is sent to the speakers.
+    static let liveRoomMix: Float = 100
+    static let liveRoomPreset = AVAudioUnitReverbPreset.largeHall
+    static let liveRoomName = "largeHall"
+    /// A fully wet tail carries less level than the dry voice it replaces.
+    static let defaultLiveReverbMakeup = 2.0
+    static let liveReverbMakeupRange = 1.0...12.0
+    /// Mixer volume stops at 1, so anything above that is applied as gain in the tail filter.
+    static let liveOutputGainLimit = 8.0
+    private var appliedOutputGain = 0.0
+    /// The speaker-to-microphone loop usually starts ringing at the extremes, so the tail
+    /// sent to the speakers is band-limited to the range that carries the voice.
+    static let liveTailLowCutHz: Float = 180
+    static let liveTailHighCutHz: Float = 6_000
+    private let liveTailFilter = AVAudioUnitEQ(numberOfBands: 2)
+    private var liveReverbMakeup = KaraokeService.defaultLiveReverbMakeup
+
+    func setLiveReverbMakeup(_ value: Double) {
+        guard value.isFinite else { return }
+        liveReverbMakeup = min(Self.liveReverbMakeupRange.upperBound, max(Self.liveReverbMakeupRange.lowerBound, value))
+        if let tuning = lastApplied { updateVoiceGain(tuning) }
+    }
+    private static let liveDelayMix: Float = 100
     static let simulatorSpeakerMonitorTrim = 2.5
     private static let liveInputGainDB: Float = 6
     private var liveVoiceMonitor = false
@@ -20,7 +43,7 @@ final class KaraokeService {
     private let voiceGain = AVAudioMixerNode()
     private var simulatorMonitor = false
     private var simulatorMonitorBoost = KaraokeService.defaultSimulatorBoost
-    var echoOutputGain: Float { voiceGain.outputVolume }
+    var echoOutputGain: Float { Float(appliedOutputGain) }
     var echoDelayMilliseconds: Double { (delay?.delayTime ?? 0) * 1000 }
     var echoWetMix: Float { delay?.wetDryMix ?? 0 }
 
@@ -31,10 +54,16 @@ final class KaraokeService {
     }
 
     private func updateVoiceGain(_ tuning: Tuning) {
-        let monitorGain = liveVoiceMonitor ? min(0.2, max(0, tuning.karaokeMonitor)) : tuning.voiceGain
+        let monitorGain = liveVoiceMonitor ? Self.liveOutputGain(tuning, makeup: liveReverbMakeup) : tuning.voiceGain
         var gain = simulatorMonitor ? min(monitorGain, 0.08) * simulatorMonitorBoost : monitorGain
         if usesSimulatorSpeakerMix { gain *= Self.simulatorSpeakerMonitorTrim }
-        voiceGain.outputVolume = stage >= 2 ? Float(gain) : 0
+        gain = stage >= 2 ? min(gain, liveVoiceMonitor ? Self.liveOutputGainLimit : 1) : 0
+        appliedOutputGain = gain
+        voiceGain.outputVolume = Float(min(gain, 1))
+        if liveVoiceMonitor { liveTailFilter.globalGain = gain > 1 ? Float(20 * log10(gain)) : 0 }
+    }
+    static func liveOutputGain(_ tuning: Tuning, makeup: Double) -> Double {
+        min(0.2, max(0, tuning.karaokeMonitor)) * makeup
     }
     private let referencePlayer = AVAudioPlayerNode()
     private let probePlayer = AVAudioPlayerNode()
@@ -237,7 +266,7 @@ final class KaraokeService {
                     NSLocalizedDescriptionKey: "음성 처리 상태를 확인하는 동안 엔진이 중지되었습니다."
                 ])
             }
-            proof = "입력 AEC=\(input.isVoiceProcessingEnabled) / 출력 AEC=\(engine.outputNode.isVoiceProcessingEnabled) / 엔진 실행=\(engine.isRunning) / \(format.sampleRate)Hz 모노 / 효과 경로 음성 처리=\(processed && !input.isVoiceProcessingBypassed) / 처리 우회=\(input.isVoiceProcessingBypassed) / AGC=\(processed ? String(input.isVoiceProcessingAGCEnabled) : "해당 없음") / 잔향만=\(natural && !liveVoiceMonitor) / 단계 \(stage) · 음향 제거 성능은 별도 검증"
+            proof = "입력 AEC=\(input.isVoiceProcessingEnabled) / 출력 AEC=\(engine.outputNode.isVoiceProcessingEnabled) / 엔진 실행=\(engine.isRunning) / \(format.sampleRate)Hz 모노 / 효과 경로 음성 처리=\(processed && !input.isVoiceProcessingBypassed) / 처리 우회=\(input.isVoiceProcessingBypassed) / AGC=\(processed ? String(input.isVoiceProcessingAGCEnabled) : "해당 없음") / 잔향만=\(natural || liveVoiceMonitor) / 단계 \(stage) · 음향 제거 성능은 별도 검증"
             if engine.isRunning, stage == 3, backgroundFile != nil { referencePlayer.play() }
             if configurationObserver != nil, !engine.isRunning {
                 DispatchQueue.main.async { [weak self] in self?.recoverAfterConfigurationChange() }
@@ -275,17 +304,26 @@ final class KaraokeService {
                 effectSource = effectInput
             }
             if natural || liveVoiceMonitor {
-                // The live path keeps the direct voice in the delay unit’s dry mix.
+                // Delay is fully wet (pre-delay only), so no immediate copy of the voice is played.
                 engine.connect(effectSource,to:delay,format:format)
                 engine.connect(delay,to:reverb,format:format)
-                engine.connect(reverb,to:voiceGain,format:effectFormat)
+                if liveVoiceMonitor {
+                    let lowCut = liveTailFilter.bands[0], highCut = liveTailFilter.bands[1]
+                    lowCut.filterType = .highPass; lowCut.frequency = Self.liveTailLowCutHz; lowCut.bypass = false
+                    highCut.filterType = .lowPass; highCut.frequency = Self.liveTailHighCutHz; highCut.bypass = false
+                    engine.attach(liveTailFilter)
+                    engine.connect(reverb,to:liveTailFilter,format:effectFormat)
+                    engine.connect(liveTailFilter,to:voiceGain,format:effectFormat)
+                } else {
+                    engine.connect(reverb,to:voiceGain,format:effectFormat)
+                }
             } else {
                 engine.connect(effectSource,to:reverb,format:format)
                 engine.connect(reverb,to:delay,format:effectFormat)
                 engine.connect(delay,to:voiceGain,format:effectFormat)
             }
             engine.connect(voiceGain,to:engine.mainMixerNode,fromBus:0,toBus:engine.mainMixerNode.nextAvailableInputBus,format:effectFormat)
-            reverb.loadFactoryPreset(softerTail && !liveVoiceMonitor ? .mediumRoom : .smallRoom)
+            reverb.loadFactoryPreset(liveVoiceMonitor ? Self.liveRoomPreset : (softerTail ? .mediumRoom : .smallRoom))
         }
         if stage == 1 && measureInput {
             engine.attach(silentInput)
@@ -393,8 +431,8 @@ final class KaraokeService {
         if step == 1 {
             reverb?.wetDryMix = 0
             delay?.wetDryMix = 100
-        } else if let tuning = lastApplied {
-            delay?.wetDryMix = liveDelayMix(tuning)
+        } else {
+            delay?.wetDryMix = Self.liveDelayMix
         }
         let player = step == 0 ? probePlayer : effectProbePlayer
         if step == 0 { probePlayer.volume = voiceGain.outputVolume }
@@ -433,7 +471,7 @@ final class KaraokeService {
 
     private func restoreLiveMix() {
         guard liveVoiceMonitor, let tuning = lastApplied else { return }
-        delay?.wetDryMix = microphoneDelayOnly ? 100 : liveDelayMix(tuning)
+        delay?.wetDryMix = Self.liveDelayMix
         reverb?.wetDryMix = microphoneDelayOnly ? 0 : reverbMix(for: tuning)
     }
 
@@ -457,11 +495,6 @@ final class KaraokeService {
         #endif
     }
 
-    private func liveDelayMix(_ tuning: Tuning) -> Float {
-        let mix = min(25, max(0, tuning.karaokeDelayMix))
-        return Float(usesSimulatorSpeakerMix ? min(40, mix * 2) : mix)
-    }
-
     func startBackground() { if stage==3 { referencePlayer.play() } }
     func apply(_ t:Tuning,muted:Bool=false) {
         // Stage and graph topology are fixed for the capture. Update only changed DSP parameters.
@@ -474,7 +507,7 @@ final class KaraokeService {
         }
         if previous == nil { delay?.feedback = 0 }
         if outputCheckID == nil && (previous == nil || previous?.karaokeDelayMix != t.karaokeDelayMix) {
-            delay?.wetDryMix = microphoneDelayOnly || (natural && !liveVoiceMonitor) ? 100 : liveDelayMix(t)
+            delay?.wetDryMix = natural || liveVoiceMonitor ? 100 : Float(min(25, max(0, t.karaokeDelayMix)))
         }
         if previous?.voiceGain != t.voiceGain || previous?.karaokeMonitor != t.karaokeMonitor {
             updateVoiceGain(t)
