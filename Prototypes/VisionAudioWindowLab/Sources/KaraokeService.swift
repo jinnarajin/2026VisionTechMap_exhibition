@@ -8,25 +8,30 @@ final class KaraokeService {
     /// Live output is the room tail only. The visitor already hears their own direct voice,
     /// so no dry or discretely delayed copy is sent to the speakers.
     static let liveRoomMix: Float = 100
-    static let liveRoomPreset = AVAudioUnitReverbPreset.largeHall
-    static let liveRoomName = "largeHall"
-    /// A fully wet tail carries less level than the dry voice it replaces.
-    static let defaultLiveReverbMakeup = 2.0
-    static let liveReverbMakeupRange = 1.0...12.0
     /// Mixer volume stops at 1, so anything above that is applied as gain in the tail filter.
     static let liveOutputGainLimit = 8.0
     private var appliedOutputGain = 0.0
-    /// The speaker-to-microphone loop usually starts ringing at the extremes, so the tail
-    /// sent to the speakers is band-limited to the range that carries the voice.
-    static let liveTailLowCutHz: Float = 180
-    static let liveTailHighCutHz: Float = 6_000
     private let liveTailFilter = AVAudioUnitEQ(numberOfBands: 2)
-    private var liveReverbMakeup = KaraokeService.defaultLiveReverbMakeup
+    private(set) var liveEcho = LiveEchoSettings()
 
-    func setLiveReverbMakeup(_ value: Double) {
-        guard value.isFinite else { return }
-        liveReverbMakeup = min(Self.liveReverbMakeupRange.upperBound, max(Self.liveReverbMakeupRange.lowerBound, value))
+    /// Call before `start` to choose the room, and during a recording to adjust it live.
+    func setLiveEcho(_ settings: LiveEchoSettings) {
+        let previous = liveEcho
+        liveEcho = settings.clamped
+        guard liveVoiceMonitor else { return }
+        if liveEcho.room != previous.room, let reverb {
+            reverb.loadFactoryPreset(liveEcho.room.preset)
+            // Loading a preset can reset the mix.
+            if outputCheckID == nil { restoreLiveMix() }
+        }
+        applyLiveTailFilter()
         if let tuning = lastApplied { updateVoiceGain(tuning) }
+    }
+
+    private func applyLiveTailFilter() {
+        let lowCut = liveTailFilter.bands[0], highCut = liveTailFilter.bands[1]
+        lowCut.filterType = .highPass; lowCut.frequency = Float(liveEcho.lowCutHz); lowCut.bypass = false
+        highCut.filterType = .lowPass; highCut.frequency = Float(liveEcho.highCutHz); highCut.bypass = false
     }
     private static let liveDelayMix: Float = 100
     static let simulatorSpeakerMonitorTrim = 2.5
@@ -54,7 +59,7 @@ final class KaraokeService {
     }
 
     private func updateVoiceGain(_ tuning: Tuning) {
-        let monitorGain = liveVoiceMonitor ? Self.liveOutputGain(tuning, makeup: liveReverbMakeup) : tuning.voiceGain
+        let monitorGain = liveVoiceMonitor ? Self.liveOutputGain(tuning, makeup: liveEcho.makeup) : tuning.voiceGain
         var gain = simulatorMonitor ? min(monitorGain, 0.08) * simulatorMonitorBoost : monitorGain
         if usesSimulatorSpeakerMix { gain *= Self.simulatorSpeakerMonitorTrim }
         gain = stage >= 2 ? min(gain, liveVoiceMonitor ? Self.liveOutputGainLimit : 1) : 0
@@ -308,9 +313,7 @@ final class KaraokeService {
                 engine.connect(effectSource,to:delay,format:format)
                 engine.connect(delay,to:reverb,format:format)
                 if liveVoiceMonitor {
-                    let lowCut = liveTailFilter.bands[0], highCut = liveTailFilter.bands[1]
-                    lowCut.filterType = .highPass; lowCut.frequency = Self.liveTailLowCutHz; lowCut.bypass = false
-                    highCut.filterType = .lowPass; highCut.frequency = Self.liveTailHighCutHz; highCut.bypass = false
+                    applyLiveTailFilter()
                     engine.attach(liveTailFilter)
                     engine.connect(reverb,to:liveTailFilter,format:effectFormat)
                     engine.connect(liveTailFilter,to:voiceGain,format:effectFormat)
@@ -323,7 +326,7 @@ final class KaraokeService {
                 engine.connect(delay,to:voiceGain,format:effectFormat)
             }
             engine.connect(voiceGain,to:engine.mainMixerNode,fromBus:0,toBus:engine.mainMixerNode.nextAvailableInputBus,format:effectFormat)
-            reverb.loadFactoryPreset(liveVoiceMonitor ? Self.liveRoomPreset : (softerTail ? .mediumRoom : .smallRoom))
+            reverb.loadFactoryPreset(liveVoiceMonitor ? liveEcho.room.preset : (softerTail ? .mediumRoom : .smallRoom))
         }
         if stage == 1 && measureInput {
             engine.attach(silentInput)

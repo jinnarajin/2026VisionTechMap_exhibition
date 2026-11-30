@@ -500,15 +500,28 @@ struct Controls: View {
             VStack(alignment: .leading, spacing: 12) {
                 slider("목소리 출력", \.karaokeMonitor, 0...0.2, digits: 3)
                 if lab.mode == .live {
-                    LabeledContent("울림 크기", value: String(format: "×%.2f", lab.liveReverbMakeup))
-                    Slider(value: $lab.liveReverbMakeup, in: KaraokeService.liveReverbMakeupRange, step: 0.5) {
+                    LabeledContent("울림 크기", value: String(format: "×%.1f", lab.liveEcho.makeup))
+                    Slider(value: $lab.liveEcho.makeup, in: LiveEchoSettings.makeupRange, step: 0.5) {
                         Text("울림 크기")
                     }
                     Text("조금씩 올리다가 삐 소리가 나거나 소리가 찢어지면 한 칸 내리세요.")
                         .font(.caption).foregroundStyle(.secondary)
+                    Picker("울림 공간", selection: $lab.liveEcho.room) {
+                        ForEach(LiveEchoSettings.Room.allCases) { Text($0.title).tag($0) }
+                    }
+                    LabeledContent("저음 줄이기 · Hz", value: String(format: "%.0f 아래", lab.liveEcho.lowCutHz))
+                    Slider(value: $lab.liveEcho.lowCutHz, in: LiveEchoSettings.lowCutRange, step: 10) {
+                        Text("저음 줄이기")
+                    }
+                    LabeledContent("고음 줄이기 · Hz", value: String(format: "%.0f 위", lab.liveEcho.highCutHz))
+                    Slider(value: $lab.liveEcho.highCutHz, in: LiveEchoSettings.highCutRange, step: 500) {
+                        Text("고음 줄이기")
+                    }
+                    Text("웅 하고 울리면 저음 값을 올리고, 삐 하고 울리면 고음 값을 내리세요.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 slider("딜레이 시간 · 초", \.karaokeDelay, 0.05...0.25, digits: 3)
-                slider("에코 강도", \.karaokeDelayMix, 0...25, digits: 2).disabled(lab.mode == .live)
+                if lab.mode != .live { slider("에코 강도", \.karaokeDelayMix, 0...25, digits: 2) }
                 Group {
                     Toggle("자연스러운 잔향만 출력", isOn: setting(\.karaokeNatural)).disabled(lab.mode == .live)
                     Toggle("부드러운 잔향", isOn: setting(\.karaokeSoftTail)).disabled(lab.mode == .live || !lab.tuning.karaokeNatural)
@@ -517,9 +530,9 @@ struct Controls: View {
                 if lab.mode != .live && !(lab.tuning.karaokeNatural && lab.tuning.karaokeSoftTail) {
                     slider("리버브 wet · %", \.karaokeReverb, 0...30, digits: 2)
                 }
-                let room = lab.mode == .live ? "\(KaraokeService.liveRoomName) \(Int(KaraokeService.liveRoomMix))% · 원음 없음" :
+                let room = lab.mode == .live ? "\(lab.liveEcho.room.rawValue) \(Int(KaraokeService.liveRoomMix))% · 원음 없음" :
                     (lab.tuning.karaokeNatural && lab.tuning.karaokeSoftTail ? "mediumRoom 80%" : "smallRoom")
-                let gain = lab.mode == .live ? KaraokeService.liveOutputGain(lab.tuning, makeup: lab.liveReverbMakeup) : lab.tuning.voiceGain
+                let gain = lab.mode == .live ? KaraokeService.liveOutputGain(lab.tuning, makeup: lab.liveEcho.makeup) : lab.tuning.voiceGain
                 Text("기본 출력 게인 " + gain.formatted(.number.precision(.fractionLength(4))) + " · " +
                      room)
                     .font(.caption)

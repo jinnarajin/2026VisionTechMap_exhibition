@@ -36,8 +36,8 @@ import UIKit
     @Published var simulatorMonitorBoost = KaraokeService.defaultSimulatorBoost {
         didSet { service?.setSimulatorMonitorBoost(simulatorMonitorBoost) }
     }
-    @Published var liveReverbMakeup = KaraokeService.defaultLiveReverbMakeup {
-        didSet { service?.setLiveReverbMakeup(liveReverbMakeup) }
+    @Published var liveEcho = LiveEchoSettings() {
+        didSet { service?.setLiveEcho(liveEcho) }
     }
     @Published private(set) var liveOutputCheckStatus = ""
     private var startWithOutputCheck = false
@@ -423,8 +423,10 @@ import UIKit
         sentenceIndex = 0
         phase = .opening
         status = "창문 여는 중 · 입력과 출력 꺼짐"
+        // The orb has no shutter to wait for, so live recording starts right away.
+        let openingDelay = mode == .live ? 0 : 620
         Task {
-            try? await Task.sleep(for: .milliseconds(620))
+            if openingDelay > 0 { try? await Task.sleep(for: .milliseconds(openingDelay)) }
             guard boundary.owns(token) else { return }
             guard canCollect, boundary.beginRecording(token) else {
                 stop(reason: "열기 취소 · 권한 또는 세션이 바뀌었습니다.")
@@ -530,6 +532,7 @@ import UIKit
                 guard let self else { return false }
                 return self.captureID == id && self.phase == .open && self.canCollect && !self.received
             }
+            audio.setLiveEcho(liveEcho)
             try audio.start(url: disk.audio(take), tuning: effective, background: effective.karaokeStage == 3 ? background : nil,
                             muted: muted, bypassVoiceProcessing: mode == .processingBypassed,
                             recordInput: !isProbe, processed: usesProcessing, simulatorMonitor: simulatorMonitor,
@@ -545,10 +548,7 @@ import UIKit
             if !isProbe { try disk.save(take) }
             captureID = id
             service = audio
-            if mode == .live {
-                audio.setMicrophoneDelayOnly(microphoneDelayOnly)
-                audio.setLiveReverbMakeup(liveReverbMakeup)
-            }
+            if mode == .live { audio.setMicrophoneDelayOnly(microphoneDelayOnly) }
             active = isProbe ? nil : take
             processing = take.processing
             received = false
@@ -730,7 +730,7 @@ import UIKit
                 format: "실시간 잔향 · 입력 최대 RMS %.5f · 말소리 기준 %.5f · 출력 최대 RMS %.5f · 종료 시 잔향 게인 %.3f · 지연 %.0fms · 딜레이 믹스 %.1f%%",
                 liveInputMaxRMS, liveSpeechThreshold, liveOutputMaxRMS, audio.echoOutputGain, audio.echoDelayMilliseconds, audio.echoWetMix
             )
-            let message = "\(levels) · \(audioRoute) · 종료 사유: \(reason)"
+            let message = "\(levels) · \(audio.liveEcho.summary) · \(audioRoute) · 종료 사유: \(reason)"
             report(message, level: "INFO")
             print(message)
             status = reason

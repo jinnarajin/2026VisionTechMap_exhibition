@@ -135,3 +135,53 @@ extension Tuning {
         min(0.2, max(0, karaokeMonitor)) * (karaokeNatural ? min(1, max(0, karaokeDelayMix / 25)) : 1)
     }
 }
+
+/// Everything that shapes the live room tail. Each environment can pass its own values.
+struct LiveEchoSettings: Equatable {
+    enum Room: String, CaseIterable, Identifiable {
+        case mediumRoom, largeRoom, mediumHall, largeHall, cathedral
+        var id: Self { self }
+        var title: String {
+            switch self {
+            case .mediumRoom: "중간 방"
+            case .largeRoom: "큰 방"
+            case .mediumHall: "중간 홀"
+            case .largeHall: "큰 홀"
+            case .cathedral: "성당"
+            }
+        }
+        var preset: AVAudioUnitReverbPreset {
+            switch self {
+            case .mediumRoom: .mediumRoom
+            case .largeRoom: .largeRoom
+            case .mediumHall: .mediumHall
+            case .largeHall: .largeHall
+            case .cathedral: .cathedral
+            }
+        }
+    }
+    static let makeupRange = 1.0...12.0
+    static let lowCutRange = 60.0...400.0
+    static let highCutRange = 3_000.0...12_000.0
+    var room = Room.largeHall
+    /// A fully wet tail carries less level than the dry voice it replaces.
+    var makeup = 2.0
+    /// The speaker-to-microphone loop usually starts ringing at the extremes, so the tail
+    /// sent to the speakers is band-limited to the range that carries the voice.
+    var lowCutHz = 180.0
+    var highCutHz = 6_000.0
+
+    var clamped: LiveEchoSettings {
+        func clamp(_ value: Double, _ range: ClosedRange<Double>, _ fallback: Double) -> Double {
+            value.isFinite ? min(range.upperBound, max(range.lowerBound, value)) : fallback
+        }
+        var copy = self
+        copy.makeup = clamp(makeup, Self.makeupRange, 2)
+        copy.lowCutHz = clamp(lowCutHz, Self.lowCutRange, 180)
+        copy.highCutHz = clamp(highCutHz, Self.highCutRange, 6_000)
+        return copy
+    }
+    var summary: String {
+        String(format: "공간 %@ · 울림 ×%.1f · 필터 %.0f–%.0fHz", room.rawValue, makeup, lowCutHz, highCutHz)
+    }
+}
