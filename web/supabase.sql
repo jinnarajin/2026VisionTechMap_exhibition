@@ -52,7 +52,11 @@ begin
   if p_people is null or p_people < 1 or p_people > capacity() then
     raise exception 'BAD_PEOPLE';
   end if;
-  perform pg_advisory_xact_lock(hashtext(p_project || ' ' || p_slot));  -- 같은 시간대 예약은 줄 세우기
+  -- 줄 세우기 두 번. 항상 "사람 → 시간대" 순서로 잡아서 서로 기다리다 멈추는 일(교착)이 없게 합니다.
+  -- ① 같은 사람의 같은 시간 예약끼리: 서로 다른 프로젝트에 동시에 넣어도 중복 검사를 빠져나가지 못하게
+  perform pg_advisory_xact_lock(hashtext('person ' || btrim(p_name) || ' ' || replace(btrim(p_phone), '-', '') || ' ' || p_slot));
+  -- ② 같은 프로젝트의 같은 시간대 예약끼리: 동시에 눌러도 정원을 넘지 않게
+  perform pg_advisory_xact_lock(hashtext(p_project || ' ' || p_slot));
   -- 같은 사람(이름 + 연락처)이 같은 시간에 이미 예약했으면 거절합니다. 어느 프로젝트든 한 사람은 한 시간에 한 곳만 갈 수 있습니다.
   select r.project into other
   from reservations r
