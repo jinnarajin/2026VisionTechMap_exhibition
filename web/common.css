@@ -29,8 +29,11 @@ header small { color: var(--sub); font-size: 18px; margin-left: auto; margin-rig
 form { display: grid; gap: 20px; max-width: 520px; }
 form p, .body form .msg { margin: 0; }
 .f { display: grid; gap: 8px; font-size: 16px; font-weight: 600; }
-.f input { width: 100%; min-width: 0; height: 48px; padding: 0 14px; border: 1px solid var(--line);
+.f input, .f select { width: 100%; min-width: 0; height: 48px; padding: 0 14px; border: 1px solid var(--line);
            border-radius: 5px; background: #fff; font-size: 16px; font-weight: 400; }
+/* 드롭다운: 브라우저마다 다른 기본 모양을 지우고 오른쪽에 화살표를 직접 그립니다 */
+.f select { -webkit-appearance: none; appearance: none; padding-right: 40px; cursor: pointer; color: var(--ink);
+            background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23000' stroke-width='1.5'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center / 12px 8px; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: 8px; font-size: 16px; font-weight: 600; }
 .slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; color: var(--sub); font-size: 14px; }

@@ -9,18 +9,18 @@
 <link rel="stylesheet" href="../common.css">
 <style>
   .admin { padding: 40px var(--gut) 120px; max-width: 880px; }
-  .teams { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px; }
-  .teams button, .acts button { height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 5px;
-                                background: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
-  .teams button[aria-pressed=true], .acts button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; }
+  /* 프로젝트 선택: 버튼 7개가 여러 줄로 흩어지던 것을 드롭다운 하나로 */
+  .pick { max-width: 520px; margin-bottom: 28px; }
+  .pick select { font-family: var(--display); font-weight: 500; }
+  .acts button { height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 5px;
+                 background: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .acts button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; }
   .row { display: grid; grid-template-columns: 72px 1fr auto; gap: 6px 16px; align-items: center;
          padding: 16px 0; border-top: 1px solid var(--line); line-height: 1.4; }
   .row time { font-size: 22px; font-weight: 600; }
   .row small { display: block; color: var(--sub); font-size: 14px; }
   .row.취소 > :not(.acts) { opacity: .4; text-decoration: line-through; }
   .acts { display: flex; gap: 6px; }
-  /* 전시 이름과 프로젝트 이름: 영문은 Helvetica Neue */
-  .teams button { font-family: var(--display); }
   .admin h1 { margin: 0 0 24px; font-size: 28px; font-weight: 700; line-height: 1.4; }
 
   @media (max-width: 767px) {
@@ -43,7 +43,7 @@
 <script src="../common.js"></script>
 <script>
 $('logo').textContent = EVENT.title;
-$('when').textContent = `${EVENT.date}, ${EVENT.place}`;
+$('when').textContent = `${EVENT.date} ∙ ${EVENT.place}`;
 const admin = $('admin');
 const codes = {}; // 팀별로 입력한 암호. 이 탭을 닫으면 사라집니다(어디에도 저장하지 않습니다).
 // /admin#yacht 처럼 주소 뒤에 프로젝트 id 를 붙이면 그 팀이 바로 선택됩니다 → 팀마다 자기 링크를 즐겨찾기
@@ -55,8 +55,9 @@ async function renderAdmin(pid, note = '') {
   const p = PROJECTS.find(p => p.id === pid);
   const shell = inner => admin.innerHTML = `
     <h1>예약 관리</h1>
-    <div class="teams">${PROJECTS.map(t =>
-      `<button data-team="${t.id}" aria-pressed="${t.id === pid}">${esc(t.name)}</button>`).join('')}</div>
+    <label class="f pick">프로젝트
+      <select id="team">${PROJECTS.map(t =>
+        `<option value="${t.id}"${t.id === pid ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>
     ${inner}`;
   const askCode = msg => shell(`
     <form id="code" novalidate>
@@ -91,9 +92,9 @@ admin.addEventListener('submit', e => {
   codes[adminPid] = e.target.code.value;
   renderAdmin(adminPid);
 });
+admin.addEventListener('change', e => { if (e.target.id === 'team') renderAdmin(e.target.value); });
 admin.addEventListener('click', async e => {
-  const { id, status, team } = e.target.dataset;
-  if (team) return renderAdmin(team);
+  const { id, status } = e.target.dataset;
   if (!status) return;
   let note = '';
   try { await store.setStatus(adminPid, codes[adminPid], id, status); }
