@@ -7,8 +7,8 @@ const CAPACITY = 2; // 한 프로젝트의 한 시간대에 받을 수 있는 �
 
 // Supabase 대시보드 → Project Settings → API 에서 복사합니다.
 // 키는 "공개(anon / publishable)" 키만 넣습니다. service_role(secret) 키는 절대 넣지 마세요.
-const SUPABASE_URL = ''; // 예: https://abcd1234.supabase.co
-const SUPABASE_KEY = '';
+const SUPABASE_URL = 'https://frloopyuvgpwrphjqqpv.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_cpG6ASsoYKMpSlnpGfezCg_DkSv4UNW'; // 공개 키: 브라우저에 노출되어도 되는 키입니다
 
 // c: 패널 바탕색, art: 그 위에 올리는 도형(SVG, 100×100 좌표).
 // 사진이 생기면 img: 'img/파일이름.jpg' 를 추가하세요. img 가 있으면 도형 대신 사진을 꽉 채워 보여줍니다.
