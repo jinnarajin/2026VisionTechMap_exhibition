@@ -14,6 +14,18 @@ struct ImmersiveView: View {
 
     var body: some View {
         RealityView { content in
+            #if DEBUG
+            // 판정 결과를 공간에서 바로 확인하는 디버그용 구.
+            let debugOrb = ModelEntity(
+                mesh: .generateSphere(radius: 0.037),
+                materials: [UnlitMaterial(color: .white)]
+            )
+            // 확인용 구가 기존 월광에 그림자를 만들지 않도록 한다.
+            debugOrb.components.set(DynamicLightShadowComponent(castsShadow: false))
+            debugOrb.name = "HandPoseDebugOrb"
+            debugOrb.isEnabled = false
+            content.add(debugOrb)
+            #endif
             // 방 크기 (미터)
             let roomWidth: Float = 3      // 좌우 (X)
             let roomDepth: Float = 3      // 앞뒤 (Z)
@@ -74,6 +86,14 @@ struct ImmersiveView: View {
             content.add(moonLight)
 
             
+        } update: { content in
+            #if DEBUG
+            let position = handOrbController.debugOrbPosition
+            if let orb = content.entities.first(where: { $0.name == "HandPoseDebugOrb" }) {
+                orb.isEnabled = position != nil
+                if let position { orb.position = position }
+            }
+            #endif
         }
         .task { await handOrbController.run() }
         .onDisappear { handOrbController.stop() }
