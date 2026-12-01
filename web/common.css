@@ -17,7 +17,7 @@ button, input { font: inherit; color: inherit; }
 
 header { height: var(--h); display: flex; align-items: center; justify-content: space-between;
          padding: 0 var(--gut); line-height: 1.2; }
-header strong { display: block; font-size: 24px; font-weight: 600; }
+header strong { display: block; font-family: var(--display); font-size: 24px; font-weight: 500; }
 header small { color: var(--sub); font-size: 18px; margin-left: auto; margin-right: 28px; }
 /* 메뉴(햄버거) 버튼. 헤더 오른쪽 끝에 놓입니다 */
 .menu-btn { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; flex: none;
@@ -61,7 +61,7 @@ fieldset > .err { margin-top: 8px; }
   header strong { padding-right: 48px; }
   header small { margin: 0; }
   header .menu-btn { position: absolute; right: var(--gut); top: 50%; translate: 0 -50%; }
-  header strong { font-size: 17px; }
+  header strong { font-size: 16px; }
   header small { font-size: 13px; }
   .meta { font-size: 14px; }
 }

@@ -20,7 +20,8 @@
   .row.취소 > :not(.acts) { opacity: .4; text-decoration: line-through; }
   .acts { display: flex; gap: 6px; }
   /* 전시 이름과 프로젝트 이름: 영문은 Helvetica Neue */
-  #event, .teams button { font-family: var(--display); }
+  .teams button { font-family: var(--display); }
+  .admin h1 { margin: 0 0 24px; font-size: 28px; font-weight: 700; line-height: 1.4; }
 
   @media (max-width: 767px) {
     .row { grid-template-columns: 60px 1fr; }
@@ -33,7 +34,7 @@
 <!-- 팀원용 페이지입니다. 관람객에게는 index.html 주소만 알려주세요.
      주소를 숨기는 것은 보안이 아닙니다. 예약을 지키는 것은 팀 암호(supabase.sql)입니다. -->
 <header>
-  <strong>예약 관리</strong><small id="event"></small>
+  <strong id="logo"></strong><small id="when"></small>
   <!-- 관람객 페이지의 메뉴로 갑니다 -->
   <a class="menu-btn" href="../#menu" aria-label="메뉴"><svg viewBox="0 0 28 22" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M0 2h28M0 11h28M0 20h28"/></svg></a>
 </header>
@@ -41,7 +42,8 @@
 
 <script src="../common.js"></script>
 <script>
-$('event').textContent = EVENT.title;
+$('logo').textContent = EVENT.title;
+$('when').textContent = `${EVENT.date}, ${EVENT.place}`;
 const admin = $('admin');
 const codes = {}; // 팀별로 입력한 암호. 이 탭을 닫으면 사라집니다(어디에도 저장하지 않습니다).
 // /admin#yacht 처럼 주소 뒤에 프로젝트 id 를 붙이면 그 팀이 바로 선택됩니다 → 팀마다 자기 링크를 즐겨찾기
@@ -52,6 +54,7 @@ async function renderAdmin(pid, note = '') {
   history.replaceState(null, '', '#' + pid);
   const p = PROJECTS.find(p => p.id === pid);
   const shell = inner => admin.innerHTML = `
+    <h1>예약 관리</h1>
     <div class="teams">${PROJECTS.map(t =>
       `<button data-team="${t.id}" aria-pressed="${t.id === pid}">${esc(t.name)}</button>`).join('')}</div>
     ${inner}`;
