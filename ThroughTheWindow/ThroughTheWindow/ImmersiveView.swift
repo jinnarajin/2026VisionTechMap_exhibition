@@ -15,6 +15,17 @@ struct ImmersiveView: View {
     var body: some View {
         RealityView { content in
             #if DEBUG
+            // 자세 판정 수치를 방 안에서 확인할 수 있도록 작은 패널을 둔다.
+            let debugPanel = Entity()
+            debugPanel.components.set(ViewAttachmentComponent(rootView: HandOrbDebugView(controller: handOrbController)))
+            #if targetEnvironment(simulator)
+            debugPanel.position = [0, 1.25, -0.8]
+            #else
+            // 실기에서 정면을 볼 때 창 옆 시야에 들어오는 위치.
+            debugPanel.position = [0.32, 1.55, -1.0]
+            #endif
+            content.add(debugPanel)
+
             // 판정 결과를 공간에서 바로 확인하는 디버그용 구.
             let debugOrb = ModelEntity(
                 mesh: .generateSphere(radius: 0.037),

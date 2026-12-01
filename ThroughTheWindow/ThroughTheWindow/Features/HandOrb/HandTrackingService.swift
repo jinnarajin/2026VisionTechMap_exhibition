@@ -26,7 +26,8 @@ final class HandTrackingService {
 
     func run(
         onStatus: (Status) -> Void,
-        onHands: (HandsTogetherDetector.Palm?, HandsTogetherDetector.Palm?) -> Void
+        onHands: (HandsTogetherDetector.Palm?, HandsTogetherDetector.Palm?) -> Void,
+        onDiagnostic: (Bool, String, Bool) -> Void = { _, _, _ in }
     ) async {
         guard HandTrackingProvider.isSupported else {
             onStatus(.unavailable)
@@ -62,6 +63,9 @@ final class HandTrackingService {
             var rightWrist: SIMD3<Float>?
             var wristReferences: [HandAnchor.Chirality: WristReference] = [:]
             var estimatedNormals: [HandAnchor.Chirality: (normal: SIMD3<Float>, time: TimeInterval)] = [:]
+            #if DEBUG
+            var previousSource: [HandAnchor.Chirality: String] = [:]
+            #endif
             // 비동기 시퀀스를 MainActor에서 소비하므로 콜백도 같은 격리에서 실행된다.
             for await update in provider.anchorUpdates {
                 guard !Task.isCancelled, activeSession === session else { return }
@@ -93,6 +97,9 @@ final class HandTrackingService {
                 } else {
                     estimatedNormals[chirality] = nil
                 }
+                #if DEBUG
+                let usesEstimatedKnuckles = estimatedCount > 0 && palm != nil
+                #endif
                 if !tracked { wristReferences[chirality] = nil }
 
                 if let wristJoint = anchor.handSkeleton?.joint(.wrist),
@@ -121,6 +128,22 @@ final class HandTrackingService {
                     }
                 }
 
+                #if DEBUG
+                let source: String
+                if usesEstimatedKnuckles {
+                    source = "추정 밑관절로 계산 (\(estimatedCount)점)"
+                } else if palm != nil {
+                    source = estimatedCount == 0 && directPalm != nil ? "실측 밑관절로 계산" : "손목 회전으로 보정"
+                } else {
+                    source = missing?.rawValue ?? "추정 밑관절 방향 확인 중"
+                }
+                if previousSource[chirality] != source {
+                    let hand = isLeft ? "왼손" : "오른손"
+                    print("[HandOrb] \(hand) 관절 상태: \(source)")
+                    previousSource[chirality] = source
+                    onDiagnostic(isLeft, source, palm != nil)
+                }
+                #endif
                 if isLeft {
                     leftWrist = tracked ? wrist : nil
                     left = palm
