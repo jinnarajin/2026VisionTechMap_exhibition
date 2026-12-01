@@ -43,7 +43,7 @@
 <script src="../common.js"></script>
 <script>
 $('logo').textContent = EVENT.title;
-$('when').textContent = `${EVENT.date} ∙ ${EVENT.place}`;
+$('when').innerHTML = WHEN;
 const admin = $('admin');
 const codes = {}; // 팀별로 입력한 암호. 이 탭을 닫으면 사라집니다(어디에도 저장하지 않습니다).
 // /admin#yacht 처럼 주소 뒤에 프로젝트 id 를 붙이면 그 팀이 바로 선택됩니다 → 팀마다 자기 링크를 즐겨찾기

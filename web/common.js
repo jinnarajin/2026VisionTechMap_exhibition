@@ -134,3 +134,5 @@ function validate(form) {
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = id => document.getElementById(id);
+// 헤더에 넣는 일정과 장소. 한 줄에 다 안 들어가면 장소가 쪼개지지 않고 통째로 아랫줄로 내려갑니다 (모양은 common.css 의 .when)
+const WHEN = `<span class="when"><span>${esc(EVENT.date)}</span><span>${esc(EVENT.place)}</span></span>`;
