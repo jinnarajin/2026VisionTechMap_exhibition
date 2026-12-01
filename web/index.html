@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vision TechMap 2026</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="common.css">
+<style>
+  /* ── 프로젝트 아코디언 ──
+     패널이 넓어져도 안의 그림(.fill)은 크기가 고정이라, 문이 열리듯 그림이 드러납니다. */
+  .acc { display: flex; margin: 0 var(--gut); height: 76dvh; min-height: 420px;
+         --open: calc(100vw - 2 * var(--gut) - var(--rest) * var(--strip)); }
+  .panel { flex: 0 0 var(--strip); position: relative; overflow: hidden; padding: 0;
+           background: none; border: 0; border-left: 1px solid var(--line); border-radius: 5px;
+           color: var(--name); cursor: pointer;
+           transition: flex-grow var(--dur) var(--ease), height var(--dur) var(--ease), border-color var(--dur), color var(--dur); }
+  .panel.on, .panel.on + .panel, .panel:first-child { border-color: transparent; }
+  .panel.on { flex-grow: 1; color: #fff; }
+  .panel:focus-visible { outline-offset: -4px; }
+  .fill { position: absolute; top: 0; right: 0; width: var(--open); height: 100%; opacity: 0;
+          background: var(--art) no-repeat center / auto 58%, var(--c); transition: opacity var(--dur) var(--ease); }
+  .fill.photo { background: var(--art) center / cover; }
+  .panel.on .fill { opacity: 1; }
+  .name { position: absolute; top: 28px; right: .6vw; writing-mode: vertical-rl; white-space: nowrap;
+          font-size: max(18px, 1.5vw); font-weight: 600; line-height: 1.5; }
+  .panel::after { content: "→"; position: absolute; right: 16px; bottom: 18px; font-size: 24px; line-height: 1;
+                  opacity: 0; transition: opacity var(--quick); }
+  .panel.on::after { opacity: 1; transition-delay: .5s; }
+
+  /* ── 상세: 네이티브 <dialog>를 전체 화면으로 ── */
+  dialog { border: 0; padding: 0; margin: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none;
+           background: #fff; color: var(--ink); }
+  dialog[open] { animation: rise .35s var(--ease); }
+  @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+  .close { position: fixed; top: 16px; right: var(--gut); z-index: 1; height: 40px; padding: 0 14px;
+           border: 1px solid var(--line); border-radius: 5px; background: #fff; font-weight: 600; font-size: 15px; cursor: pointer; }
+  /* 왼쪽 35vw 는 이름, 오른쪽 50.5vw 는 글 (1440 화면에서 글이 552px 지점에 시작해 728px 폭) */
+  .body { display: grid; grid-template-columns: 35vw minmax(0, 50.5vw); padding: 170px var(--gut) 96px; }
+  .body + .hero + .body { padding: 96px var(--gut) 160px; }
+  .body h1 { margin: 0 0 16px; padding-right: 32px; font-size: clamp(32px, 3.3vw, 48px); font-weight: 700; line-height: 1.1; }
+  .body h2 { margin: 0 0 16px; font-size: 28px; font-weight: 700; line-height: 1.4; }
+  .body p { margin: 0 0 16px; font-size: 22px; font-weight: 500; }
+  .body .meta { font-size: 18px; font-weight: 400; }
+  .need { display: inline-block; padding: 5px 10px; border: 1px solid var(--ink); border-radius: 5px;
+          font-size: 13px; font-weight: 600; line-height: 1.3; }
+  .hero { aspect-ratio: 16 / 9; background: var(--art) no-repeat center / auto 64%, var(--c); }
+  .hero.photo { background: var(--art) center / cover; }
+
+
+  @media (max-width: 767px) {
+    .acc { flex-direction: column; height: auto; min-height: 0; padding-bottom: 40px; }
+    .panel { flex: none; height: var(--strip); border-left: 0; border-bottom: 1px solid var(--line); }
+    .panel:first-child, .panel.on + .panel { border-color: var(--line); }
+    .panel.on { border-color: transparent; }
+    .panel.on { flex: none; height: var(--openh); }
+    .fill { width: 100%; height: var(--openh); background-size: auto 52%; }
+    .name { writing-mode: horizontal-tb; top: 15px; left: 12px; right: auto; font-size: 24px;
+            transition: top var(--dur) var(--ease); }
+    .panel.on .name { top: calc(var(--openh) - 48px); }
+    .panel::after { bottom: 16px; }
+    .body, .body + .hero + .body { grid-template-columns: 1fr; gap: 16px; padding: 96px var(--gut) 56px; }
+    .body + .hero + .body { padding: 56px var(--gut) 96px; }
+    .body h1 { font-size: 32px; padding: 0; }
+    .body p { font-size: 17px; font-weight: 400; line-height: 1.6; }
+    .body .meta { font-size: 14px; }
+    .hero { aspect-ratio: 375 / 352; }
+  }
+</style>
+</head>
+<body>
+
+<!-- 관람객용 페이지입니다. 팀원용 예약 관리는 admin/ 폴더에 따로 있습니다. -->
+<header><strong id="logo"></strong><small id="when"></small></header>
+<main class="acc" id="acc"></main>
+
+<dialog id="detail"></dialog>
+
+<script src="common.js"></script>
+<script>
+const need = p => p.vp ? 'Vision Pro로 체험' : 'iPhone으로 체험';
+// 요소에 프로젝트의 사진(있으면) 또는 바탕색과 도형을 입힙니다
+const paint = (el, p) => {
+  el.classList.toggle('photo', !!p.img);
+  el.style.setProperty('--c', p.c);
+  el.style.setProperty('--art', p.img ? `url("${encodeURI(p.img)}")` : `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${p.art}</svg>`)}")`);
+};
+
+// ───────── 프로젝트 목록 ─────────
+$('logo').textContent = EVENT.title;
+$('when').textContent = `${EVENT.date}, ${EVENT.place}`;
+const acc = $('acc');
+acc.style.setProperty('--rest', PROJECTS.length - 1); // 접혀 있는 패널 수 → 펼친 패널의 폭 계산에 씁니다
+acc.innerHTML = PROJECTS.map(p => `
+  <button class="panel" data-id="${p.id}" aria-label="${esc(p.name)} 소개와 예약">
+    <span class="fill"></span><span class="name">${esc(p.name)}</span>
+  </button>`).join('');
+acc.querySelectorAll('.fill').forEach((el, i) => paint(el, PROJECTS[i]));
+
+const activate = el => acc.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p === el));
+// 마우스가 있으면 올리기만 해도 펼쳐지고, 터치에서는 첫 탭에 펼치고 두 번째 탭에 상세로 들어갑니다.
+if (matchMedia('(hover: hover)').matches)
+  acc.addEventListener('mouseover', e => { const p = e.target.closest('.panel'); if (p) activate(p); });
+acc.addEventListener('click', e => {
+  const p = e.target.closest('.panel');
+  if (!p) return;
+  if (!p.classList.contains('on')) return activate(p);
+  // 주소가 이미 이 프로젝트면 hashchange 가 안 생기므로 직접 엽니다
+  location.hash === '#' + p.dataset.id ? route() : location.hash = p.dataset.id;
+});
+
+// ───────── 상세 + 예약 ─────────
+const detail = $('detail');
+// 시간대 버튼을 서버의 최신 자리 수로 다시 그립니다
+async function fillSlots(p) {
+  const box = detail.querySelector('.slots');
+  if (!box) return;
+  let taken;
+  try { taken = await store.counts(p.id); }
+  catch (e) { box.textContent = '시간표를 불러오지 못했습니다. 페이지를 새로고침하세요.'; return; }
+  if (!box.isConnected) return; // 기다리는 사이 다른 프로젝트로 넘어갔으면 그만둡니다
+  box.innerHTML = SLOTS.map(s => {
+    const n = CAPACITY - (taken[s] || 0);
+    return `<label class="slot"><input type="radio" name="slot" value="${s}" required${n > 0 ? '' : ' disabled'}>
+            <span>${s}<small>${n > 0 ? n + '자리' : '마감'}</small></span></label>`;
+  }).join('');
+}
+
+function openDetail(p) {
+  detail.innerHTML = `
+    <button class="close">닫기</button>
+    <div class="body">
+      <div><h1>${esc(p.name)}</h1><span class="need">${need(p)}</span></div>
+      <div>
+        <h2>${esc(p.tag)}</h2>
+        ${p.desc.map(d => `<p>${esc(d)}</p>`).join('')}
+        <p class="meta">${p.team.map(esc).join(', ')}</p>
+      </div>
+    </div>
+    <div class="hero"></div>
+    <div class="body">
+      <div><h2>체험 예약</h2><p class="meta">${esc(EVENT.date)}, ${esc(EVENT.place)}</p></div>
+      <div>
+        <form>
+          <fieldset><legend>시간</legend><div class="slots">시간표를 불러오는 중입니다.</div></fieldset>
+          <label class="f">이름 <input name="name" required maxlength="20" autocomplete="name"></label>
+          <label class="f">연락처 <input name="phone" type="tel" required pattern="[0-9\\-]{9,13}" placeholder="010-0000-0000" autocomplete="tel"></label>
+          <label class="f">인원 <input name="people" type="number" min="1" max="${CAPACITY}" value="1" required></label>
+          <label class="check"><input type="checkbox" required> 예약 확인에 쓰는 이름과 연락처 수집에 동의합니다. 전시가 끝나면 삭제합니다.</label>
+          <button class="cta">예약하기</button>
+          <p class="msg" role="status"></p>
+        </form>
+      </div>
+    </div>`;
+  paint(detail.querySelector('.hero'), p);
+  fillSlots(p);
+  detail.querySelector('form').onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target, people = +f.people.value, slot = f.slot.value, msg = f.querySelector('.msg'), cta = f.querySelector('.cta');
+    cta.disabled = true; // 두 번 눌러 두 번 예약되는 것을 막습니다
+    try {
+      await store.reserve({ project: p.id, slot, name: f.name.value.trim(), phone: f.phone.value.trim(), people });
+      f.querySelectorAll('fieldset, label, .cta').forEach(el => el.remove());
+      msg.textContent = `${slot}에 ${people}명 예약했습니다. 현장에서 이름을 말씀해 주세요.`;
+    } catch (err) {
+      msg.textContent = say(err);
+      cta.disabled = false;
+      if (err.message === 'FULL') fillSlots(p);
+    }
+  };
+  if (!detail.open) detail.showModal();
+  detail.scrollTop = 0;
+}
+
+// 주소 뒤 #id 로 상세를 엽니다 → 프로젝트별 링크/QR 공유 가능
+function route() {
+  const p = PROJECTS.find(p => p.id === location.hash.slice(1));
+  if (p) { activate(acc.querySelector(`[data-id="${p.id}"]`)); openDetail(p); }
+  else if (detail.open) detail.close();
+}
+addEventListener('hashchange', route);
+detail.addEventListener('close', () => { if (location.hash) history.replaceState(null, '', location.pathname); });
+document.addEventListener('click', e => { if (e.target.matches('.close')) e.target.closest('dialog').close(); });
+route();
+// 처음에는 모두 접힌 채로 그린 뒤 첫 패널을 펼쳐서, 들어올 때 열리는 움직임이 보이게 합니다
+setTimeout(() => { if (!acc.querySelector('.on')) activate(acc.firstElementChild); }, 100);
+</script>
+</body>
+</html>
