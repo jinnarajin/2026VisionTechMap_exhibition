@@ -40,6 +40,10 @@ language sql security definer set search_path = public as $$
   group by r.slot
 $$;
 
+-- 예약을 받기 시작하는 시각 (한국 시간). common.js 의 OPENS_AT 과 같은 값으로 맞춥니다.
+-- 바꾸려면: create or replace function opens_at() ... 로 이 함수만 다시 만들면 됩니다.
+create function opens_at() returns timestamptz language sql immutable set search_path = '' as $$ select timestamptz '2026-12-03 14:00:00+09' $$;
+
 -- ② 누구나: 예약하기. 자리 확인과 저장을 한 번에 처리해서 동시에 눌러도 정원을 넘지 않습니다.
 -- ponytail: 시간대 목록은 검사하지 않습니다(형식만 검사). 엉뚱한 시간 예약이 문제가 되면 slots 테이블을 추가하세요.
 create function reserve(p_project text, p_slot text, p_name text, p_phone text, p_people int)
@@ -49,6 +53,10 @@ declare
   taken int;
   other text;
 begin
+  -- 예약 오픈 전에는 받지 않습니다. 시각은 서버 시계로 판단하므로 기기 시계를 바꿔도 소용없습니다.
+  if now() < opens_at() then
+    raise exception 'NOT_OPEN';
+  end if;
   if p_people is null or p_people < 1 or p_people > capacity() then
     raise exception 'BAD_PEOPLE';
   end if;
@@ -124,7 +132,7 @@ language sql security definer set search_path = public as $$
 $$;
 
 -- 함수는 기본적으로 누구나 실행할 수 있게 만들어지므로, 먼저 다 거두고 필요한 것만 공개 키(anon)에 줍니다.
-revoke execute on function check_code(text, text) from public, anon, authenticated;
+revoke execute on function check_code(text, text), opens_at() from public, anon, authenticated;
 revoke execute on function slot_counts(text), reserve(text, text, text, text, int),
                            team_reservations(text, text), set_status(text, text, uuid, text),
                            my_reservations(text, text) from public, authenticated;

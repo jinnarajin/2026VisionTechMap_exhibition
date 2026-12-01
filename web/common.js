@@ -1,9 +1,18 @@
 // 두 페이지(index.html, admin/index.html)가 함께 쓰는 설정, 프로젝트 목록, 저장소
 
 // ───────── 설정: 여기만 고치면 됩니다 ─────────
-const EVENT = { title: 'SPATIAL COMPUTING & IoT EXHIBITION', date: '12.03 THURSDAY 14:30-15:30', place: 'NURI-LAB' };
-// 전시 시간(14:30~15:30) 안에서 10분 단위로 나눈 체험 시작 시각
-const SLOTS = ['14:30', '14:40', '14:50', '15:00', '15:10', '15:20'];
+const EVENT = { title: 'SPATIAL COMPUTING & IoT EXHIBITION', date: '12.03 THURSDAY 14:30-16:30', place: 'NURI-LAB' };
+// 체험 시작 시각: 전시 시간(14:30~16:30)을 STEP 분 단위로 나눕니다. STEP 을 5 로 바꾸면 시간대가 2배가 됩니다.
+const STEP = 10;
+const SLOTS = Array.from({ length: (16 * 60 + 30 - (14 * 60 + 30)) / STEP }, (_, i) => {
+  const m = 14 * 60 + 30 + i * STEP;   // 자정부터 센 분
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+});
+console.assert(SLOTS[0] === '14:30' && SLOTS.at(-1) === (STEP === 10 ? '16:20' : SLOTS.at(-1)) && SLOTS.length === 120 / STEP, 'SLOTS');
+// 예약을 받기 시작하는 시각. supabase.sql 의 opens_at() 과 같은 값으로 맞춥니다.
+// 화면은 이 값으로 안내만 하고, 실제로 막는 것은 서버입니다(기기 시계를 바꿔도 예약되지 않습니다).
+const OPENS_AT = new Date('2026-12-03T14:00:00+09:00');
+const OPENS_LABEL = '12월 3일 14:00';
 const CAPACITY = 2; // 한 프로젝트의 한 시간대에 받을 수 있는 인원. supabase.sql 의 capacity() 와 같은 값으로 맞춥니다.
 
 // Supabase 대시보드 → Project Settings → API 에서 복사합니다.
@@ -83,6 +92,7 @@ console.assert(JSON.stringify(tally([{ slot: '1', people: 1, status: '대기' },
 const local = {
   counts: async pid => tally(load().filter(r => r.project === pid)),
   reserve: async r => {
+    if (Date.now() < OPENS_AT) throw new Error('NOT_OPEN');
     const same = (await local.mine(r.name, r.phone)).find(x => x.slot === r.slot && x.status !== '취소');
     if (same) throw Object.assign(new Error('DUPLICATE'), { detail: same.project });
     if (((await local.counts(r.project))[r.slot] || 0) + r.people > CAPACITY) throw new Error('FULL');
@@ -97,6 +107,7 @@ const store = SUPABASE_URL ? remote : local;
 
 // 서버가 돌려주는 오류 이름 → 사람이 읽는 안내
 const say = e => ({
+  NOT_OPEN: `예약은 ${OPENS_LABEL}부터 받습니다.`,
   FULL: '방금 그 시간이 찼습니다. 다른 시간을 고르세요.',
   DUPLICATE: `그 시간에는 이미 ${PROJECTS.find(p => p.id === e.detail)?.name || '다른 프로젝트'} 예약이 있습니다. 다른 시간을 고르세요.`,
   BAD_PEOPLE: `한 번에 ${CAPACITY}명까지 예약할 수 있습니다.`,

@@ -46,7 +46,7 @@ form p, .body form .msg { margin: 0; }
             background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23000' stroke-width='1.5'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center / 12px 8px; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: 8px; font-size: 16px; font-weight: 600; }
-.slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; color: var(--sub); font-size: 14px; }
+.slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; color: var(--sub); font-size: 14px; }
 .slot { position: relative; color: var(--ink); font-size: 16px; }
 .slot input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .slot span { display: block; padding: 9px 0; border: 1px solid var(--line); border-radius: 5px;

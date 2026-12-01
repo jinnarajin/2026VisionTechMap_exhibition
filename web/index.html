@@ -229,7 +229,7 @@ const POSTER = [
   // 붙어 있던 두 줄(SPATIAL/COMPUTING, EX-/HIBITION)은 줄 간격 56·65 → 76, 아래 네 줄은 69~77 → 80
   ['SPATIAL', 242.7, 103, -2.66], ['COMPUTING', 112.3, 179, -2.62], ['&', 107.8, 254, 0], ['IoT', 54.7, 333, -2.33],
   ['EX-', 40.7, 419, -2.47], ['HIBITION', 40.9, 495, -2.47],
-  ['THURSDAY', 230.4, 587, -2.79], ['NURI-LAB', 230, 667, -2.66], ['12.03', 230.3, 747, -5.81], ['14:30-15:30', 230.3, 827, -4.33],
+  ['THURSDAY', 230.4, 587, -2.79], ['NURI-LAB', 230, 667, -2.66], ['12.03', 230.3, 747, -5.81], ['14:30-16:30', 230.3, 827, -4.33],
 ];
 about.innerHTML = `${MENU_BTN}
   <div class="about">
@@ -300,6 +300,7 @@ async function fillSlots(p) {
 
 function openDetail(p) {
   detail.dataset.hash = p.id;
+  const isOpen = Date.now() >= OPENS_AT;   // 예약 오픈 전이면 폼 대신 안내를 보여 줍니다
   detail.innerHTML = `
     ${MENU_BTN}
     <div class="body">
@@ -313,7 +314,7 @@ function openDetail(p) {
     <div class="hero"></div>
     <div class="body">
       <div><h2>체험 예약</h2><p class="meta">${esc(EVENT.date)}<br>${esc(EVENT.place)}</p></div>
-      <div>
+      <div>${isOpen ? `
         <form novalidate>
           <fieldset><legend>시간</legend><div class="slots">시간표를 불러오는 중입니다.</div></fieldset>
           <label class="f">이름 <input name="name" required maxlength="20" autocomplete="name"></label>
@@ -322,10 +323,15 @@ function openDetail(p) {
           <label class="check"><input type="checkbox" name="agree" required> 예약 확인에 쓰는 이름과 연락처 수집에 동의합니다. 전시가 끝나면 삭제합니다.</label>
           <button class="cta">예약하기</button>
           <p class="msg" role="status"></p>
-        </form>
+        </form>` : `
+        <p class="msg">예약은 ${OPENS_LABEL}부터 받습니다.</p>
+        <p class="meta">그 시각이 되면 이 자리에 예약 폼이 나타납니다.</p>`}
       </div>
     </div>`;
   paint(detail.querySelector('.hero'), p);
+  if (!detail.open) detail.showModal();
+  detail.scrollTop = 0;
+  if (!isOpen) return;
   fillSlots(p);
   detail.querySelector('form').onsubmit = async e => {
     e.preventDefault();
@@ -351,8 +357,6 @@ function openDetail(p) {
       box.querySelector('input:not(:disabled)')?.focus();
     }
   };
-  if (!detail.open) detail.showModal();
-  detail.scrollTop = 0;
 }
 
 // 주소 뒤 #id 로 상세를 엽니다 → 프로젝트별 링크/QR 공유 가능
@@ -369,6 +373,8 @@ addEventListener('hashchange', route);
 // Esc 로 닫으면 주소에서 #... 를 지웁니다. 다른 화면으로 넘어가느라 닫힌 경우(주소가 이미 바뀜)에는 건드리지 않습니다
 for (const d of [detail, about, mine])
   d.addEventListener('close', () => { if (location.hash.slice(1) === d.dataset.hash) history.replaceState(null, '', location.pathname + location.search); });
+// 예약 오픈 시각이 되면 열려 있는 상세 화면을 다시 그려 폼이 나타나게 합니다 (setTimeout 이 받는 최대값 약 24일 이내일 때만)
+if (OPENS_AT - Date.now() > 0 && OPENS_AT - Date.now() < 2 ** 31) setTimeout(route, OPENS_AT - Date.now() + 1000);
 const deepLink = !!location.hash;   // route() 가 주소를 고치기 전에, 링크로 바로 들어왔는지 기억해 둡니다
 route();
 // ───────── 로딩 화면 ─────────
