@@ -32,7 +32,11 @@
 
 <!-- 팀원용 페이지입니다. 관람객에게는 index.html 주소만 알려주세요.
      주소를 숨기는 것은 보안이 아닙니다. 예약을 지키는 것은 팀 암호(supabase.sql)입니다. -->
-<header><strong>예약 관리</strong><small id="event"></small></header>
+<header>
+  <strong>예약 관리</strong><small id="event"></small>
+  <!-- 관람객 페이지의 메뉴로 갑니다 -->
+  <a class="menu-btn" href="../#menu" aria-label="메뉴"><svg viewBox="0 0 28 22" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M0 2h28M0 11h28M0 20h28"/></svg></a>
+</header>
 <main class="admin" id="admin"></main>
 
 <script src="../common.js"></script>
@@ -52,7 +56,7 @@ async function renderAdmin(pid, note = '') {
       `<button data-team="${t.id}" aria-pressed="${t.id === pid}">${esc(t.name)}</button>`).join('')}</div>
     ${inner}`;
   const askCode = msg => shell(`
-    <form id="code">
+    <form id="code" novalidate>
       <label class="f">${p.team.map(esc).join(', ')} 팀 암호
         <input name="code" type="password" required autocomplete="off"></label>
       <button class="cta">예약 목록 보기</button>
@@ -80,6 +84,7 @@ renderAdmin(adminPid);
 admin.addEventListener('submit', e => {
   if (e.target.id !== 'code') return;
   e.preventDefault();
+  if (!validate(e.target)) return;
   codes[adminPid] = e.target.code.value;
   renderAdmin(adminPid);
 });

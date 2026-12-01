@@ -18,7 +18,11 @@ button, input { font: inherit; color: inherit; }
 header { height: var(--h); display: flex; align-items: center; justify-content: space-between;
          padding: 0 var(--gut); line-height: 1.2; }
 header strong { display: block; font-size: 24px; font-weight: 600; }
-header small { color: var(--sub); font-size: 18px; }
+header small { color: var(--sub); font-size: 18px; margin-left: auto; margin-right: 28px; }
+/* 메뉴(햄버거) 버튼. 헤더 오른쪽 끝에 놓입니다 */
+.menu-btn { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; flex: none;
+            background: none; border: 0; color: inherit; cursor: pointer; }
+.menu-btn svg { width: 28px; height: 22px; pointer-events: none; }
 
 .meta { color: var(--sub); font-size: 18px; font-weight: 400; }
 
@@ -46,10 +50,17 @@ legend { padding: 0; margin-bottom: 8px; font-size: 16px; font-weight: 600; }
 .cta:disabled { opacity: .4; cursor: default; }
 .body .msg, .msg { font-weight: 600; font-size: 18px; color: var(--ink); }
 .msg:empty { display: none; }
+/* 입력 안내: 잘못된 칸 아래 작은 빨간 글씨 */
+.err { display: block; color: #E4462D; font-size: 13px; font-weight: 400; line-height: 1.4; }
+.check + .err { margin-top: -12px; padding-left: 28px; }
+fieldset > .err { margin-top: 8px; }
 
 @media (max-width: 767px) {
   :root { --h: 64px; --gut: 16px; --strip: 60px; --openh: min(118vw, 64dvh); }
-  header { flex-direction: column; align-items: flex-start; justify-content: center; }
+  header { position: relative; flex-direction: column; align-items: flex-start; justify-content: center; }
+  header strong { padding-right: 48px; }
+  header small { margin: 0; }
+  header .menu-btn { position: absolute; right: var(--gut); top: 50%; translate: 0 -50%; }
   header strong { font-size: 17px; }
   header small { font-size: 13px; }
   .meta { font-size: 14px; }

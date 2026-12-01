@@ -2,7 +2,7 @@
 -- Supabase 대시보드 → SQL Editor 에 통째로 붙여넣고 한 번 실행합니다.
 --
 -- 구조: 테이블은 바깥에서 직접 읽고 쓸 수 없게 잠그고(RLS, 정책 없음),
---       아래 함수 4개로만 드나듭니다. 그래서 방문객은 남의 연락처를 볼 수 없고,
+--       아래 함수 5개로만 드나듭니다. 그래서 방문객은 남의 연락처를 볼 수 없고,
 --       팀원은 팀 암호가 맞아야 자기 팀 예약만 볼 수 있습니다.
 
 create extension if not exists pgcrypto with schema extensions;
@@ -47,11 +47,22 @@ returns void
 language plpgsql security definer set search_path = public as $$
 declare
   taken int;
+  other text;
 begin
   if p_people is null or p_people < 1 or p_people > capacity() then
     raise exception 'BAD_PEOPLE';
   end if;
   perform pg_advisory_xact_lock(hashtext(p_project || ' ' || p_slot));  -- 같은 시간대 예약은 줄 세우기
+  -- 같은 사람(이름 + 연락처)이 같은 시간에 이미 예약했으면 거절합니다. 어느 프로젝트든 한 사람은 한 시간에 한 곳만 갈 수 있습니다.
+  select r.project into other
+  from reservations r
+  where r.slot = p_slot and r.status <> '취소'
+    and r.name = btrim(p_name)
+    and replace(r.phone, '-', '') = replace(btrim(p_phone), '-', '')
+  limit 1;
+  if other is not null then
+    raise exception 'DUPLICATE' using detail = other;
+  end if;
   select coalesce(sum(people), 0) into taken
   from reservations
   where project = p_project and slot = p_slot and status <> '취소';
@@ -97,12 +108,25 @@ begin
 end
 $$;
 
+-- ⑤ 예약한 사람: 이름과 연락처가 둘 다 맞는 예약만 보기 (연락처의 - 는 있어도 없어도 됩니다)
+create function my_reservations(p_name text, p_phone text)
+returns table (project text, slot text, people int, status text)
+language sql security definer set search_path = public as $$
+  select r.project, r.slot, r.people, r.status
+  from reservations r
+  where r.name = btrim(p_name)
+    and replace(r.phone, '-', '') = replace(btrim(p_phone), '-', '')
+  order by r.slot, r.created_at
+$$;
+
 -- 함수는 기본적으로 누구나 실행할 수 있게 만들어지므로, 먼저 다 거두고 필요한 것만 공개 키(anon)에 줍니다.
 revoke execute on function check_code(text, text) from public, anon, authenticated;
 revoke execute on function slot_counts(text), reserve(text, text, text, text, int),
-                           team_reservations(text, text), set_status(text, text, uuid, text) from public, authenticated;
+                           team_reservations(text, text), set_status(text, text, uuid, text),
+                           my_reservations(text, text) from public, authenticated;
 grant  execute on function slot_counts(text), reserve(text, text, text, text, int),
-                           team_reservations(text, text), set_status(text, text, uuid, text) to anon;
+                           team_reservations(text, text), set_status(text, text, uuid, text),
+                           my_reservations(text, text) to anon;
 
 -- ─────────────────────────────────────────────────────────────
 -- 팀 암호 등록: 아래 '여기에-…' 를 각 팀의 실제 암호로 바꿔서 실행하세요.

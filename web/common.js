@@ -49,7 +49,7 @@ const PROJECTS = [
 ];
 
 // ───────── 저장소 ─────────
-// 화면은 store 의 네 가지 동작만 씁니다: counts(찬 인원) / reserve(예약) / list(팀 목록) / setStatus(상태 변경)
+// 화면은 store 의 다섯 가지 동작만 씁니다: counts(찬 인원) / reserve(예약) / mine(내 예약) / list(팀 목록) / setStatus(상태 변경)
 
 // 실제 저장소: supabase.sql 에서 만든 함수를 호출합니다. 자리 확인과 팀 암호 검사는 서버가 합니다.
 const rpc = async (fn, args) => {
@@ -60,13 +60,14 @@ const rpc = async (fn, args) => {
   });
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
-  if (!res.ok) throw new Error(data?.message || res.statusText);
+  if (!res.ok) throw Object.assign(new Error(data?.message || res.statusText), { detail: data?.details });
   return data;
 };
 const remote = {
   counts: async pid => Object.fromEntries((await rpc('slot_counts', { p_project: pid })).map(r => [r.slot, r.taken])),
   reserve: r => rpc('reserve', { p_project: r.project, p_slot: r.slot, p_name: r.name, p_phone: r.phone, p_people: r.people }),
   list: (pid, code) => rpc('team_reservations', { p_project: pid, p_code: code }),
+  mine: (name, phone) => rpc('my_reservations', { p_name: name, p_phone: phone }),
   setStatus: (pid, code, id, status) => rpc('set_status', { p_project: pid, p_code: code, p_id: id, p_status: status }),
 };
 
@@ -82,10 +83,14 @@ console.assert(JSON.stringify(tally([{ slot: '1', people: 1, status: '대기' },
 const local = {
   counts: async pid => tally(load().filter(r => r.project === pid)),
   reserve: async r => {
+    const same = (await local.mine(r.name, r.phone)).find(x => x.slot === r.slot && x.status !== '취소');
+    if (same) throw Object.assign(new Error('DUPLICATE'), { detail: same.project });
     if (((await local.counts(r.project))[r.slot] || 0) + r.people > CAPACITY) throw new Error('FULL');
     save([...load(), { ...r, id: crypto.randomUUID(), status: '대기' }]);
   },
   list: async pid => load().filter(r => r.project === pid).sort((a, b) => a.slot.localeCompare(b.slot)),
+  mine: async (name, phone) => load().filter(r => r.name === name && r.phone.replaceAll('-', '') === phone.replaceAll('-', ''))
+    .sort((a, b) => a.slot.localeCompare(b.slot)),
   setStatus: async (pid, code, id, status) => save(load().map(r => r.id === id ? { ...r, status } : r)),
 };
 const store = SUPABASE_URL ? remote : local;
@@ -93,9 +98,39 @@ const store = SUPABASE_URL ? remote : local;
 // 서버가 돌려주는 오류 이름 → 사람이 읽는 안내
 const say = e => ({
   FULL: '방금 그 시간이 찼습니다. 다른 시간을 고르세요.',
+  DUPLICATE: `그 시간에는 이미 ${PROJECTS.find(p => p.id === e.detail)?.name || '다른 프로젝트'} 예약이 있습니다. 다른 시간을 고르세요.`,
   BAD_PEOPLE: `한 번에 ${CAPACITY}명까지 예약할 수 있습니다.`,
   BAD_CODE: '팀 암호가 맞지 않습니다. 다시 입력하세요.',
 })[e.message] || '연결하지 못했습니다. 잠시 후 다시 시도하세요.';
+
+// ───────── 입력 검사 ─────────
+// 브라우저 기본 말풍선 대신, 잘못된 칸 바로 아래에 작은 빨간 글씨로 알려 줍니다.
+// 검사 규칙 자체는 HTML 의 required / pattern / min / max 를 그대로 씁니다.
+const whyInvalid = el => {
+  const missing = el.validity.valueMissing;
+  if (el.name === 'name')   return '이름을 입력하세요.';
+  if (el.name === 'phone')  return missing ? '연락처를 입력하세요.' : '연락처는 숫자와 - 만 써서 9~13자로 입력하세요.';
+  if (el.name === 'slot')   return '시간을 고르세요.';
+  if (el.name === 'people') return `인원은 1명부터 ${CAPACITY}명까지 입력하세요.`;
+  if (el.name === 'agree')  return '동의해야 예약할 수 있습니다.';
+  if (el.name === 'code')   return '팀 암호를 입력하세요.';
+  return '이 칸을 확인하세요.';
+};
+function validate(form) {
+  form.querySelectorAll('.err').forEach(e => e.remove());
+  const seen = new Set();   // 시간 선택처럼 같은 이름의 칸이 여러 개면 안내는 한 번만
+  const bad = [...form.elements].filter(el => el.willValidate && !el.validity.valid && !seen.has(el.name) && seen.add(el.name));
+  for (const el of bad) {
+    const note = Object.assign(document.createElement('small'), { className: 'err', textContent: whyInvalid(el) });
+    note.setAttribute('role', 'alert');
+    const box = el.closest('fieldset') || el.closest('label');
+    box.matches('.check') ? box.after(note) : box.append(note);
+    // 고치기 시작하면 안내를 지웁니다
+    form.addEventListener(el.type === 'radio' || el.type === 'checkbox' ? 'change' : 'input', () => note.remove(), { once: true });
+  }
+  bad[0]?.focus();
+  return !bad.length;
+}
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = id => document.getElementById(id);
