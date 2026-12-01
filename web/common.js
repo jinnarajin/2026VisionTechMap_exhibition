@@ -1,8 +1,9 @@
 // 두 페이지(index.html, admin/index.html)가 함께 쓰는 설정, 프로젝트 목록, 저장소
 
 // ───────── 설정: 여기만 고치면 됩니다 ─────────
-const EVENT = { title: 'Vision TechMap 2026', date: '일정 미정', place: '장소 미정' };
-const SLOTS = ['13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30'];
+const EVENT = { title: 'SPATIAL COMPUTING & IoT EXHIBITION', date: '12.03 THURSDAY 14:30-15:30', place: 'NURI-LAB' };
+// 전시 시간(14:30~15:30) 안에서 10분 단위로 나눈 체험 시작 시각
+const SLOTS = ['14:30', '14:40', '14:50', '15:00', '15:10', '15:20'];
 const CAPACITY = 2; // 한 프로젝트의 한 시간대에 받을 수 있는 인원. supabase.sql 의 capacity() 와 같은 값으로 맞춥니다.
 
 // Supabase 대시보드 → Project Settings → API 에서 복사합니다.

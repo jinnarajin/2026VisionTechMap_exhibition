@@ -5,6 +5,8 @@
   --h: 80px; --gut: 48px; --strip: 50px;
   --ease: cubic-bezier(.65, 0, .35, 1); --dur: .7s;   /* 패널 펼침 (눈대중) */
   --quick: .2s cubic-bezier(.4, 0, .2, 1);            /* 작은 전환 */
+  /* 전시 이름과 프로젝트 이름용: 영문·숫자는 Helvetica Neue(Apple 기기에만 있음), 한글과 그 밖의 기기는 Pretendard 로 나옵니다 */
+  --display: "Helvetica Neue", "Pretendard Variable", Pretendard, system-ui, sans-serif;
 }
 * { box-sizing: border-box; letter-spacing: -.02em; } /* 자간은 요소마다 자기 글자 크기 기준 */
 body { margin: 0; background: #fff; color: var(--ink);
@@ -27,7 +29,7 @@ form p, .body form .msg { margin: 0; }
            border-radius: 5px; background: #fff; font-size: 16px; font-weight: 400; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: 8px; font-size: 16px; font-weight: 600; }
-.slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; color: var(--sub); font-size: 14px; }
+.slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; color: var(--sub); font-size: 14px; }
 .slot { position: relative; color: var(--ink); font-size: 16px; }
 .slot input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .slot span { display: block; padding: 9px 0; border: 1px solid var(--line); border-radius: 5px;
@@ -48,7 +50,7 @@ legend { padding: 0; margin-bottom: 8px; font-size: 16px; font-weight: 600; }
 @media (max-width: 767px) {
   :root { --h: 64px; --gut: 16px; --strip: 60px; --openh: min(118vw, 64dvh); }
   header { flex-direction: column; align-items: flex-start; justify-content: center; }
-  header strong { font-size: 20px; }
+  header strong { font-size: 17px; }
   header small { font-size: 13px; }
   .meta { font-size: 14px; }
 }

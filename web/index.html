@@ -3,10 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vision TechMap 2026</title>
+<title>SPATIAL COMPUTING &amp; IoT EXHIBITION</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="common.css">
+<link rel="preload" as="image" href="img/intro.webp">
 <style>
+  /* ── 로딩 화면 ──
+     움직이지 않고, 위에서 아래로 번지듯 드러났다가(--in) 같은 방향으로 번지듯 걷힙니다(--out).
+     @property 로 등록해야 % 값이 부드럽게 변합니다. 지원하지 않는 브라우저에서는 한 번에 바뀝니다. */
+  @property --in  { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+  @property --out { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+  .intro { position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; background: #fff; color: var(--ink);
+           /* --out 이 0% 면 전부 보이고, 140% 면 전부 투명. 경계 40% 구간이 그라데이션입니다 */
+           -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--out) - 40%), #000 var(--out));
+                   mask-image: linear-gradient(to bottom, transparent calc(var(--out) - 40%), #000 var(--out));
+           transition: --out 1.3s cubic-bezier(.4, 0, .2, 1); }
+  .intro.out { --out: 140%; }
+  .lockup { display: grid; justify-items: center; gap: 4vh;
+            /* --in 이 0% 면 전부 투명하고, 140% 면 전부 보입니다 */
+            -webkit-mask-image: linear-gradient(to bottom, #000 calc(var(--in) - 40%), transparent var(--in));
+                    mask-image: linear-gradient(to bottom, #000 calc(var(--in) - 40%), transparent var(--in));
+            transition: --in 1.6s cubic-bezier(.4, 0, .2, 1); }
+  .intro.show .lockup { --in: 140%; }
+  .intro img { display: block; width: min(72vw, 110vh, 820px); height: auto; }
+  .intro strong { max-width: 92vw; text-align: center; text-wrap: balance;
+                  font-family: var(--display); font-weight: 500; font-size: clamp(28px, 6.2vw, 104px); line-height: 1; letter-spacing: -.04em; }
+
   /* ── 프로젝트 아코디언 ──
      패널이 넓어져도 안의 그림(.fill)은 크기가 고정이라, 문이 열리듯 그림이 드러납니다. */
   .acc { display: flex; margin: 0 var(--gut); height: 76dvh; min-height: 420px;
@@ -47,6 +69,9 @@
   .hero { aspect-ratio: 16 / 9; background: var(--art) no-repeat center / auto 64%, var(--c); }
   .hero.photo { background: var(--art) center / cover; }
 
+  /* 전시 이름과 프로젝트 이름: 영문은 Helvetica Neue Medium */
+  header strong, .name, .body h1 { font-family: var(--display); font-weight: 500; }
+
 
   @media (max-width: 767px) {
     .acc { flex-direction: column; height: auto; min-height: 0; padding-bottom: 40px; }
@@ -71,6 +96,10 @@
 <body>
 
 <!-- 관람객용 페이지입니다. 팀원용 예약 관리는 admin/ 폴더에 따로 있습니다. -->
+<div class="intro" id="intro" aria-hidden="true"><div class="lockup">
+  <img src="img/intro.webp" alt="" width="1400" height="772"><strong id="introTitle"></strong>
+</div></div>
+
 <header><strong id="logo"></strong><small id="when"></small></header>
 <main class="acc" id="acc"></main>
 
@@ -88,7 +117,7 @@ const paint = (el, p) => {
 };
 
 // ───────── 프로젝트 목록 ─────────
-$('logo').textContent = EVENT.title;
+$('logo').textContent = $('introTitle').textContent = EVENT.title;
 $('when').textContent = `${EVENT.date}, ${EVENT.place}`;
 const acc = $('acc');
 acc.style.setProperty('--rest', PROJECTS.length - 1); // 접혀 있는 패널 수 → 펼친 패널의 폭 계산에 씁니다
@@ -183,8 +212,24 @@ addEventListener('hashchange', route);
 detail.addEventListener('close', () => { if (location.hash) history.replaceState(null, '', location.pathname); });
 document.addEventListener('click', e => { if (e.target.matches('.close')) e.target.closest('dialog').close(); });
 route();
-// 처음에는 모두 접힌 채로 그린 뒤 첫 패널을 펼쳐서, 들어올 때 열리는 움직임이 보이게 합니다
-setTimeout(() => { if (!acc.querySelector('.on')) activate(acc.firstElementChild); }, 100);
+// ───────── 로딩 화면 ─────────
+// 처음에는 패널을 모두 접어 두고, 로딩 화면이 걷힌 뒤 첫 패널을 펼쳐 들어오는 움직임이 보이게 합니다
+const start = () => { if (!acc.querySelector('.on')) activate(acc.firstElementChild); };
+const intro = $('intro');
+const wait = ms => new Promise(r => setTimeout(r, ms));
+if (location.hash) {            // 프로젝트 링크·QR 로 바로 들어온 사람은 기다리게 하지 않습니다
+  intro.remove(); start();
+} else {
+  // 이미지가 완전히 준비된 뒤에 드러내기 시작해서, 받는 도중에 뚝뚝 끊겨 보이지 않게 합니다 (막혀도 4초 뒤에는 진행)
+  const loaded = document.readyState === 'complete' ? Promise.resolve() : new Promise(r => addEventListener('load', r));
+  Promise.race([intro.querySelector('img').decode().catch(() => {}), wait(4000)]).then(async () => {
+    intro.classList.add('show');                                   // 위에서 아래로 드러남 (1.6초)
+    await Promise.all([wait(2400), Promise.race([loaded, wait(4000)])]);
+    intro.classList.add('out');                                    // 위에서 아래로 걷힘 (1.3초)
+    await wait(500); start();
+    await wait(900); intro.remove();
+  });
+}
 </script>
 </body>
 </html>
