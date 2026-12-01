@@ -12,7 +12,10 @@ create function capacity() returns int language sql immutable set search_path = 
 
 create table teams (
   project   text primary key,          -- common.js 의 PROJECTS id 와 같아야 합니다
-  code_hash text not null              -- 팀 암호는 원문이 아니라 해시로만 저장합니다
+  code_hash text not null,             -- 팀 암호는 원문이 아니라 해시로만 저장합니다
+  -- 예약 한 건이 차지하는 시간(분). 시간표는 모두 5분 칸이고, 10 이면 두 칸을 차지합니다.
+  -- common.js 의 PROJECTS[].cells × 5 와 같은 값으로 맞춥니다.
+  minutes   int  not null default 10 check (minutes in (5, 10, 15, 20))
 );
 
 create table reservations (
@@ -30,28 +33,37 @@ alter table teams        enable row level security;
 alter table reservations enable row level security;
 -- 정책을 하나도 만들지 않습니다 = 공개 키로는 두 테이블에 직접 접근할 수 없습니다.
 
--- ① 누구나: 시간대별로 이미 찬 인원 (이름·연락처는 내보내지 않습니다)
+-- '14:30' → 870 (자정부터 센 분)
+create function slot_min(p_slot text) returns int language sql immutable set search_path = '' as
+  $$ select split_part(p_slot, ':', 1)::int * 60 + split_part(p_slot, ':', 2)::int $$;
+
+-- ① 누구나: 5분 칸마다 이미 찬 인원 (이름·연락처는 내보내지 않습니다). 두 칸짜리 예약은 두 칸 모두에 더해집니다.
 create function slot_counts(p_project text)
 returns table (slot text, taken int)
 language sql security definer set search_path = public as $$
-  select r.slot, sum(r.people)::int
+  select lpad((c / 60)::text, 2, '0') || ':' || lpad((c % 60)::text, 2, '0'), sum(r.people)::int
   from reservations r
+  join teams tm on tm.project = r.project
+  cross join lateral generate_series(slot_min(r.slot), slot_min(r.slot) + tm.minutes - 5, 5) as c
   where r.project = p_project and r.status <> '취소'
-  group by r.slot
+  group by c
 $$;
 
 -- 예약을 받기 시작하는 시각 (한국 시간). common.js 의 OPENS_AT 과 같은 값으로 맞춥니다.
 -- 바꾸려면: create or replace function opens_at() ... 로 이 함수만 다시 만들면 됩니다.
 create function opens_at() returns timestamptz language sql immutable set search_path = '' as $$ select timestamptz '2026-12-03 14:00:00+09' $$;
 
--- ② 누구나: 예약하기. 자리 확인과 저장을 한 번에 처리해서 동시에 눌러도 정원을 넘지 않습니다.
--- ponytail: 시간대 목록은 검사하지 않습니다(형식만 검사). 엉뚱한 시간 예약이 문제가 되면 slots 테이블을 추가하세요.
+-- ② 누구나: 예약하기. 시각 확인, 겹침 확인, 자리 확인, 저장을 한 번에 처리해서 동시에 눌러도 규칙이 깨지지 않습니다.
 create function reserve(p_project text, p_slot text, p_name text, p_phone text, p_people int)
 returns void
 language plpgsql security definer set search_path = public as $$
 declare
   taken int;
   other text;
+  mins  int;                      -- 이 프로젝트의 예약 한 건이 차지하는 시간(분)
+  t     int;                      -- 고른 시작 시각 (자정부터 센 분)
+  day_start constant int := 14 * 60 + 30;   -- 전시 시작 14:30
+  day_end   constant int := 16 * 60 + 30;   -- 전시 종료 16:30
 begin
   -- 예약 오픈 전에는 받지 않습니다. 시각은 서버 시계로 판단하므로 기기 시계를 바꿔도 소용없습니다.
   if now() < opens_at() then
@@ -60,24 +72,41 @@ begin
   if p_people is null or p_people < 1 or p_people > capacity() then
     raise exception 'BAD_PEOPLE';
   end if;
-  -- 줄 세우기 두 번. 항상 "사람 → 시간대" 순서로 잡아서 서로 기다리다 멈추는 일(교착)이 없게 합니다.
-  -- ① 같은 사람의 같은 시간 예약끼리: 서로 다른 프로젝트에 동시에 넣어도 중복 검사를 빠져나가지 못하게
-  perform pg_advisory_xact_lock(hashtext('person ' || btrim(p_name) || ' ' || replace(btrim(p_phone), '-', '') || ' ' || p_slot));
-  -- ② 같은 프로젝트의 같은 시간대 예약끼리: 동시에 눌러도 정원을 넘지 않게
-  perform pg_advisory_xact_lock(hashtext(p_project || ' ' || p_slot));
-  -- 같은 사람(이름 + 연락처)이 같은 시간에 이미 예약했으면 거절합니다. 어느 프로젝트든 한 사람은 한 시간에 한 곳만 갈 수 있습니다.
+  -- 고른 시각이 시간표에 있는 5분 칸이고, 체험이 전시 종료 전에 끝나는지 확인합니다
+  select minutes into mins from teams where project = p_project;
+  if mins is null or p_slot !~ '^\d\d:\d\d$' then
+    raise exception 'BAD_SLOT';
+  end if;
+  t := slot_min(p_slot);
+  if t < day_start or t + mins > day_end or (t - day_start) % 5 <> 0 then
+    raise exception 'BAD_SLOT';
+  end if;
+  -- 줄 세우기 두 번. 항상 "사람 → 프로젝트" 순서로 잡아서 서로 기다리다 멈추는 일(교착)이 없게 합니다.
+  -- ① 같은 사람의 예약끼리: 서로 다른 프로젝트에 동시에 넣어도 겹침 검사를 빠져나가지 못하게
+  perform pg_advisory_xact_lock(hashtext('person ' || btrim(p_name) || ' ' || replace(btrim(p_phone), '-', '')));
+  -- ② 같은 프로젝트의 예약끼리: 두 칸짜리 예약이 이웃 칸과 겹치므로 시간대가 아니라 프로젝트 단위로 줄을 세웁니다
+  perform pg_advisory_xact_lock(hashtext('project ' || p_project));
+  -- 같은 사람(이름 + 연락처)의 다른 예약과 체험 시간이 겹치면 거절합니다.
+  -- [시작, 시작 + 차지하는 시간) 구간이 겹치는지를 봅니다. 한 사람은 한 번에 한 곳만 갈 수 있습니다.
   select r.project into other
-  from reservations r
-  where r.slot = p_slot and r.status <> '취소'
+  from reservations r join teams tm on tm.project = r.project
+  where r.status <> '취소'
     and r.name = btrim(p_name)
     and replace(r.phone, '-', '') = replace(btrim(p_phone), '-', '')
+    and slot_min(r.slot) < t + mins
+    and slot_min(r.slot) + tm.minutes > t
   limit 1;
   if other is not null then
     raise exception 'DUPLICATE' using detail = other;
   end if;
-  select coalesce(sum(people), 0) into taken
-  from reservations
-  where project = p_project and slot = p_slot and status <> '취소';
+  -- 이 예약이 차지할 칸들 가운데 가장 많이 찬 칸을 기준으로 정원을 확인합니다
+  select coalesce(max(occ), 0) into taken
+  from (
+    select (select coalesce(sum(r.people), 0) from reservations r
+            where r.project = p_project and r.status <> '취소'
+              and slot_min(r.slot) <= c and slot_min(r.slot) + mins > c) as occ
+    from generate_series(t, t + mins - 5, 5) as c
+  ) cells;
   if taken + p_people > capacity() then
     raise exception 'FULL';
   end if;
@@ -132,7 +161,7 @@ language sql security definer set search_path = public as $$
 $$;
 
 -- 함수는 기본적으로 누구나 실행할 수 있게 만들어지므로, 먼저 다 거두고 필요한 것만 공개 키(anon)에 줍니다.
-revoke execute on function check_code(text, text), opens_at() from public, anon, authenticated;
+revoke execute on function check_code(text, text), opens_at(), slot_min(text) from public, anon, authenticated;
 revoke execute on function slot_counts(text), reserve(text, text, text, text, int),
                            team_reservations(text, text), set_status(text, text, uuid, text),
                            my_reservations(text, text) from public, authenticated;
@@ -144,13 +173,13 @@ grant  execute on function slot_counts(text), reserve(text, text, text, text, in
 -- 팀 암호 등록: 아래 '여기에-…' 를 각 팀의 실제 암호로 바꿔서 실행하세요.
 -- 실제 암호를 넣은 채로 이 파일을 git 에 올리지 마세요. SQL Editor 에서만 고쳐 실행합니다.
 -- 암호를 바꾸려면: update teams set code_hash = extensions.crypt('새암호', extensions.gen_salt('bf')) where project = 'window';
-insert into teams (project, code_hash) values
-  ('window',         extensions.crypt('여기에-창문팀-암호',   extensions.gen_salt('bf'))),
-  ('yacht',          extensions.crypt('여기에-요트팀-암호',   extensions.gen_salt('bf'))),
-  ('planetarium',    extensions.crypt('여기에-플라네타리움-암호', extensions.gen_salt('bf'))),
-  ('pale-blue-dot',  extensions.crypt('여기에-푸른점팀-암호', extensions.gen_salt('bf'))),
-  ('safedial-saber', extensions.crypt('여기에-자물쇠팀-암호', extensions.gen_salt('bf'))),
-  ('wakppu',         extensions.crypt('여기에-왁뿌볼팀-암호', extensions.gen_salt('bf'))),
-  ('garden',         extensions.crypt('여기에-정원팀-암호',   extensions.gen_salt('bf')));
+insert into teams (project, minutes, code_hash) values
+  ('window',         10, extensions.crypt('여기에-창문팀-암호',       extensions.gen_salt('bf'))),
+  ('yacht',          10, extensions.crypt('여기에-요트팀-암호',       extensions.gen_salt('bf'))),
+  ('planetarium',     5, extensions.crypt('여기에-플라네타리움-암호', extensions.gen_salt('bf'))),
+  ('pale-blue-dot',  10, extensions.crypt('여기에-푸른점팀-암호',     extensions.gen_salt('bf'))),
+  ('safedial-saber',  5, extensions.crypt('여기에-자물쇠팀-암호',     extensions.gen_salt('bf'))),
+  ('wakppu',          5, extensions.crypt('여기에-왁뿌볼팀-암호',     extensions.gen_salt('bf'))),
+  ('garden',         10, extensions.crypt('여기에-정원팀-암호',       extensions.gen_salt('bf')));
 
 -- 전시가 끝나면 개인정보를 지웁니다:  truncate reservations;
