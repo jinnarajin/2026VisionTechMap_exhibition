@@ -10,6 +10,7 @@ import RealityKit
 import RealityKitContent
 
 struct ImmersiveView: View {
+    @State private var handOrbController = HandOrbController()
 
     var body: some View {
         RealityView { content in
@@ -74,6 +75,8 @@ struct ImmersiveView: View {
 
             
         }
+        .task { await handOrbController.run() }
+        .onDisappear { handOrbController.stop() }
     }
 }
 
