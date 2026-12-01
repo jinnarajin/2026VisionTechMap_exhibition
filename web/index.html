@@ -7,12 +7,14 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="common.css">
 <link rel="preload" as="image" href="img/intro.webp">
+<link rel="preload" as="image" href="img/intro-iot.webp">
 <style>
   /* ── 로딩 화면 ──
      움직이지 않고, 위에서 아래로 번지듯 드러났다가(--in) 같은 방향으로 번지듯 걷힙니다(--out).
      @property 로 등록해야 % 값이 부드럽게 변합니다. 지원하지 않는 브라우저에서는 한 번에 바뀝니다. */
   @property --in  { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
   @property --out { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+  @property --swap { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
   .intro { position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; background: #fff; color: var(--ink);
            /* --out 이 0% 면 전부 보이고, 140% 면 전부 투명. 경계 40% 구간이 그라데이션입니다 */
            -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--out) - 40%), #000 var(--out));
@@ -25,7 +27,16 @@
                     mask-image: linear-gradient(to bottom, #000 calc(var(--in) - 40%), transparent var(--in));
             transition: --in 1.6s cubic-bezier(.4, 0, .2, 1); }
   .intro.show .lockup { --in: 140%; }
-  .intro img { display: block; width: min(72vw, 110vh, 820px); height: auto; }
+  /* 두 그림을 같은 자리에 겹쳐 두고, --swap 이 0% → 140% 로 가면 첫 그림이 위에서부터 사라지며 둘째 그림이 드러납니다 */
+  /* 가로형(고글)은 폭에, 세로형(IoT)은 높이에 맞춰 들어갑니다. 좁은 화면에서는 상자가 정사각형이 되어 세로형이 너무 작아지지 않습니다 */
+  .pics { position: relative; width: min(72vw, 820px); height: min(50vh, 72vw); }
+  .pics img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: --swap 1.1s cubic-bezier(.4, 0, .2, 1); }
+  .pics img:first-child { -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--swap) - 40%), #000 var(--swap));
+                                  mask-image: linear-gradient(to bottom, transparent calc(var(--swap) - 40%), #000 var(--swap)); }
+  .pics img:last-child  { -webkit-mask-image: linear-gradient(to bottom, #000 calc(var(--swap) - 40%), transparent var(--swap));
+                                  mask-image: linear-gradient(to bottom, #000 calc(var(--swap) - 40%), transparent var(--swap));
+                          image-rendering: pixelated; /* 원본이 작아서(389×225) 키울 때 뿌옇지 않게 점을 살립니다 */ }
+  .intro.swap .pics img { --swap: 140%; }
   .intro strong { max-width: 92vw; text-align: center; text-wrap: balance;
                   font-family: var(--display); font-weight: 500; font-size: clamp(28px, 6.2vw, 104px); line-height: 1; letter-spacing: -.04em; }
 
@@ -55,8 +66,14 @@
            background: #fff; color: var(--ink); }
   dialog[open] { animation: rise .35s var(--ease); }
   @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
-  .close { position: fixed; top: 16px; right: var(--gut); z-index: 1; height: 40px; padding: 0 14px;
-           border: 1px solid var(--line); border-radius: 5px; background: #fff; font-weight: 600; font-size: 15px; cursor: pointer; }
+  /* 닫기 버튼: 둥근 회색 바탕에 X. iOS 의 닫기 버튼(xmark.circle.fill)과 같은 모양을 직접 그렸습니다 */
+  .close { position: fixed; top: 20px; right: var(--gut); z-index: 1; width: 36px; height: 36px; padding: 0;
+           display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer;
+           background: rgba(232, 232, 237, .88); color: #3C3C43;   /* 어두운 그림 위에서도 X 가 보이도록 밝고 거의 불투명하게 */
+           -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+           transition: background var(--quick); }
+  .close:hover { background: rgba(214, 214, 220, .95); }
+  .close svg { width: 14px; height: 14px; pointer-events: none; }
   /* 왼쪽 35vw 는 이름, 오른쪽 50.5vw 는 글 (1440 화면에서 글이 552px 지점에 시작해 728px 폭) */
   .body { display: grid; grid-template-columns: 35vw minmax(0, 50.5vw); padding: 170px var(--gut) 96px; }
   .body + .hero + .body { padding: 96px var(--gut) 160px; }
@@ -97,7 +114,8 @@
 
 <!-- 관람객용 페이지입니다. 팀원용 예약 관리는 admin/ 폴더에 따로 있습니다. -->
 <div class="intro" id="intro" aria-hidden="true"><div class="lockup">
-  <img src="img/intro.webp" alt="" width="1400" height="772"><strong id="introTitle"></strong>
+  <div class="pics"><img src="img/intro.webp" alt="" width="1400" height="772"><img src="img/intro-iot.webp" alt="" width="389" height="225"></div>
+  <strong id="introTitle"></strong>
 </div></div>
 
 <header><strong id="logo"></strong><small id="when"></small></header>
@@ -158,7 +176,9 @@ async function fillSlots(p) {
 
 function openDetail(p) {
   detail.innerHTML = `
-    <button class="close">닫기</button>
+    <button class="close" aria-label="닫기">
+      <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12"/></svg>
+    </button>
     <div class="body">
       <div><h1>${esc(p.name)}</h1><span class="need">${need(p)}</span></div>
       <div>
@@ -222,9 +242,12 @@ if (location.hash) {            // 프로젝트 링크·QR 로 바로 들어온 
 } else {
   // 이미지가 완전히 준비된 뒤에 드러내기 시작해서, 받는 도중에 뚝뚝 끊겨 보이지 않게 합니다 (막혀도 4초 뒤에는 진행)
   const loaded = document.readyState === 'complete' ? Promise.resolve() : new Promise(r => addEventListener('load', r));
-  Promise.race([intro.querySelector('img').decode().catch(() => {}), wait(4000)]).then(async () => {
-    intro.classList.add('show');                                   // 위에서 아래로 드러남 (1.6초)
-    await Promise.all([wait(2400), Promise.race([loaded, wait(4000)])]);
+  const ready = Promise.all([...intro.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
+  Promise.race([ready, wait(4000)]).then(async () => {
+    intro.classList.add('show');                                   // 고글(Vision)이 위에서 아래로 드러남 (1.6초)
+    await wait(1900);
+    intro.classList.add('swap');                                   // 같은 방향으로 IoT 그림으로 바뀜 (1.1초)
+    await Promise.all([wait(1900), Promise.race([loaded, wait(4000)])]);
     intro.classList.add('out');                                    // 위에서 아래로 걷힘 (1.3초)
     await wait(500); start();
     await wait(900); intro.remove();
