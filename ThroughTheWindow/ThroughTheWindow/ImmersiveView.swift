@@ -24,9 +24,16 @@ struct ImmersiveView: View {
             #endif
 
             // 두 손의 자세를 인식하면 표시하는 흰 구.
+            var orbMaterial = PhysicallyBasedMaterial()
+            orbMaterial.baseColor = .init(tint: .white)
+            orbMaterial.roughness = .init(floatLiteral: 1.0)
+            // 방의 조명과 별개로 구 표면 자체가 흰빛을 내도록 한다.
+            orbMaterial.emissiveColor = .init(color: .white)
+            orbMaterial.emissiveIntensity = HandOrbSettings.orbEmissiveIntensity
+            orbMaterial.blending = .transparent(opacity: .init(floatLiteral: 0.9))
             let orb = ModelEntity(
-                mesh: .generateSphere(radius: 0.037),
-                materials: [UnlitMaterial(color: .white)]
+                mesh: .generateSphere(radius: HandOrbSettings.orbMaximumRadius),
+                materials: [orbMaterial]
             )
             // 흰 구가 기존 월광에 그림자를 만들지 않도록 한다.
             orb.components.set(DynamicLightShadowComponent(castsShadow: false))
