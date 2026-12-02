@@ -246,8 +246,12 @@ struct ImmersiveView: View {
             // 바람: 커튼을 좌우로만 민다 (방 안쪽으로는 밀지 않는다)
             // 바람 값이 +이면 두 커튼이 바깥으로 벌어져 틈으로 빛이 새고, -이면 가운데로 모여 더 겹친다
             var windTime: Double = 0
+            // 창밖 별똥별 (바람과 같은 시계를 쓴다)
+            let shootingStar = ShootingStar.makeEntity()
+            content.add(shootingStar)
             curtainUpdates = content.subscribe(to: SceneEvents.Update.self) { event in
                 windTime += event.deltaTime
+                ShootingStar.update(shootingStar, elapsed: windTime)
                 let sideWind: Float = 0.0015  // 좌우로 미는 최대 세기. 클수록 많이 벌어지고 많이 겹친다
                 for (root, side) in curtainRoots {
                     // 자연스러운 바람: 빠르기가 서로 나누어떨어지지 않는 물결들을 섞어 같은 모양이 잘 반복되지 않게 한다
