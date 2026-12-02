@@ -133,7 +133,7 @@ final class HandOrbController {
                 state = "무음 \(seconds) / \(Int(HandOrbSettings.silenceDuration)).0초"
             }
         case .completed:
-            state = "완료 · 손을 풀면 다시 시작"
+            state = "완료 · 구 유지 · 손을 풀었다 모으면 다시 시작"
         }
         func text(_ value: Float?) -> String {
             value?.formatted(.number.precision(.fractionLength(3))) ?? "—"
@@ -201,9 +201,12 @@ final class HandOrbController {
         return SIMD3(local.x, local.y, local.z)
     }
 
+    /// 지금 목소리를 듣고 있는지. 완료된 뒤에는 자세를 유지해도 false다.
+    var isListening: Bool { listening.isListening }
+
     var orbPosition: SIMD3<Float>? {
-        // 완료된 뒤에는 자세를 풀었다가 다시 모을 때까지 구를 띄우지 않는다.
-        guard isHeld, listening.phase != .completed else { return nil }
+        // 구는 자세가 유지되는 동안 계속 보인다. 듣기가 완료돼도 사라지지 않는다.
+        guard isHeld else { return nil }
         #if targetEnvironment(simulator) && DEBUG
         return [0, 1.05, -0.8]
         #else

@@ -57,6 +57,7 @@ struct ImmersiveView: View {
             orb.addChild(facingViewer)
             var auroraPhase: Float = 0
             var response = HandOrbResponse()
+            var isListening = false
             @MainActor func applyResponse(_ intensity: Float) {
                 // 4cm 메시의 부모를 스케일링해 구 본체와 두 색 레이어를 함께 움직인다.
                 orb.scale = .init(repeating: 0.75 + 0.25 * intensity)
@@ -73,11 +74,18 @@ struct ImmersiveView: View {
             orbUpdates = content.subscribe(to: SceneEvents.Update.self) { event in
                 // 구를 그리기 전에 자세와 새 측정값으로 듣기 상태를 먼저 진행한다.
                 controller.advanceListening(with: levelSource, now: ProcessInfo.processInfo.systemUptime)
-                guard let target = controller.orbPosition else {
-                    if orb.isEnabled {
-                        orb.isEnabled = false
+                // 마이크와 울림은 구가 보이는지가 아니라 듣는 중인지에 맞춰 켜고 끈다.
+                // 완료되면 구는 남고, 더 듣지도 울리지도 않는다.
+                if controller.isListening != isListening {
+                    isListening = controller.isListening
+                    if isListening {
+                        levelSource.start()
+                    } else {
                         levelSource.stop()
                     }
+                }
+                guard let target = controller.orbPosition else {
+                    orb.isEnabled = false
                     return
                 }
                 if !orb.isEnabled {
@@ -85,7 +93,6 @@ struct ImmersiveView: View {
                     response = HandOrbResponse()
                     applyResponse(0)
                     orb.isEnabled = true
-                    levelSource.start()
                     return
                 }
 
