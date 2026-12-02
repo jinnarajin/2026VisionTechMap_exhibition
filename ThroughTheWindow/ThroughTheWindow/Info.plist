@@ -4,6 +4,8 @@
 <dict>
 	<key>NSHandsTrackingUsageDescription</key>
 	<string>두 손을 모으는 자세를 인식하기 위해 손 추적을 사용합니다.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>말소리의 크기에 따라 손 위의 빛이 반응하도록 마이크를 사용합니다.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationPreferredDefaultSceneSessionRole</key>

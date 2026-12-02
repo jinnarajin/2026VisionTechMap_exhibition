@@ -5,12 +5,14 @@
 //  Created by Seojin Lee on 11/10/26.
 //
 
+import Foundation
 import SwiftUI
 import RealityKit
 import RealityKitContent
 
 struct ImmersiveView: View {
     @State private var handOrbController = HandOrbController()
+    @State private var orbLevelSource: any HandOrbLevelSource = HandOrbMicrophone()
     @State private var orbUpdates: EventSubscription?
     @Environment(AppModel.self) private var appModel
 
@@ -42,28 +44,51 @@ struct ImmersiveView: View {
             let facingViewer = Entity()
             facingViewer.components.set(BillboardComponent())
             let auroraColors = Entity()
-            if let glow = try? HandOrbGlow.makeEntity() {
+            let glow = try? HandOrbGlow.makeEntity()
+            let aurora = try? HandOrbAurora.makeEntity()
+            if let glow {
                 auroraColors.addChild(glow)
             }
-            if let aurora = try? HandOrbAurora.makeEntity() {
+            if let aurora {
                 auroraColors.addChild(aurora)
             }
             // 같은 부모를 회전시켜 안쪽 색과 바깥 번짐의 방향을 맞춘다.
             facingViewer.addChild(auroraColors)
             orb.addChild(facingViewer)
             var auroraPhase: Float = 0
+            var response = HandOrbResponse()
+            @MainActor func applyResponse(_ intensity: Float) {
+                // 4cm 메시의 부모를 스케일링해 구 본체와 두 색 레이어를 함께 움직인다.
+                orb.scale = .init(repeating: 0.75 + 0.25 * intensity)
+                orbMaterial.emissiveIntensity = HandOrbSettings.orbEmissiveIntensity * (0.5 + 0.5 * intensity)
+                orb.model?.materials = [orbMaterial]
+                aurora?.components.set(OpacityComponent(opacity: 0.65 + 0.35 * intensity))
+                glow?.components.set(OpacityComponent(opacity: 0.55 + 0.45 * intensity))
+            }
+            applyResponse(0)
             orb.isEnabled = false
             content.add(orb)
             let controller = handOrbController
+            let levelSource = orbLevelSource
             orbUpdates = content.subscribe(to: SceneEvents.Update.self) { event in
                 guard let target = controller.orbPosition else {
-                    orb.isEnabled = false
+                    if orb.isEnabled {
+                        orb.isEnabled = false
+                        levelSource.stop()
+                    }
                     return
                 }
                 if !orb.isEnabled {
                     orb.position = target
+                    response = HandOrbResponse()
+                    applyResponse(0)
                     orb.isEnabled = true
+                    levelSource.start()
                     return
+                }
+
+                if let intensity = response.update(rms: levelSource.inputRMS, deltaTime: event.deltaTime) {
+                    applyResponse(intensity)
                 }
 
                 // 손이 멈춰 있어도 구 안에 번진 색이 천천히 흐른다.
@@ -184,8 +209,36 @@ struct ImmersiveView: View {
         .onDisappear {
             orbUpdates?.cancel()
             orbUpdates = nil
+            orbLevelSource.stop()
             handOrbController.stop()
         }
+    }
+}
+
+private struct HandOrbResponse {
+    private var intensity: Float = 0
+    private var startIntensity: Float = 0
+    private var targetIntensity: Float = 0
+    private var elapsed: TimeInterval = 0
+    private let duration: TimeInterval = 0.14
+
+    mutating func update(rms: Float, deltaTime: TimeInterval) -> Float? {
+        let target = min(max(rms * 15, 0), 1)
+        if target != targetIntensity {
+            // 새 입력이 들어오면 현재 화면의 값에서 다시 보간한다.
+            startIntensity = intensity
+            targetIntensity = target
+            elapsed = 0
+        }
+        guard intensity != targetIntensity else { return nil }
+        elapsed = min(elapsed + deltaTime, duration)
+        let progress = Float(elapsed / duration)
+        let remaining = 1 - progress
+        let easeOut = 1 - remaining * remaining * remaining
+        intensity = elapsed == duration
+            ? targetIntensity
+            : startIntensity + (targetIntensity - startIntensity) * easeOut
+        return intensity
     }
 }
 
