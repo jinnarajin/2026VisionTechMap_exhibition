@@ -26,6 +26,7 @@
 	<key>UIAppFonts</key>
 	<array>
 		<string>Pretendard-Light.otf</string>
+		<string>Pretendard-SemiBold.otf</string>
 	</array>
 </dict>
 </plist>

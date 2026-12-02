@@ -10,8 +10,8 @@ struct ContentView: View {
 
     private let guides = [
         Guide(title: "두 손을 앞으로 모아보세요", message: "여러분의 이야기를 담을 별이 생성됩니다.", image: "onboardingHands", imageTop: 67.5),
-        Guide(title: "별에게 이야기를 들려주세요", message: "여러분의 이야기를 담은 별 안에 목소리가 녹음되고,\n말을 마치고 잠시 기다리면 하나의 별이 완성돼요.", image: "onboardingVoiceWave", imageTop: 72.5),
-        Guide(title: "우주에 저장해요", message: "빛이 모여 만들어진 별을 나만의 우주에 남겨보세요.", image: "onboardingStar", imageTop: 75),
+        Guide(title: "별에게 이야기를 들려주세요", message: "여러분의 이야기를 담은 별 안에 목소리가 녹음되고,\n말을 마치고 2초 뒤 하나의 별이 완성돼요.", image: "onboardingVoiceWave", imageTop: 72.5),
+        Guide(title: "우주에 저장해요", message: "직접 우주 속으로 들어가 원하는 자리에 이야기가 완성된 별을 저장해요.", image: "onboardingStar", imageTop: 75),
         Guide(title: "여정을 마무리해요", message: "별을 우주에 저장하고 처음 열었던 커튼을 닫으면 앱이 종료됩니다.", image: "onboardingCurtain", imageTop: 75)
     ]
 
@@ -34,27 +34,28 @@ struct ContentView: View {
 
     // Figma의 1280×720 프레임을 visionOS의 640×360pt 창에 1:2로 배치한다.
     private var introduction: some View {
-        ZStack(alignment: .topLeading) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Would You?")
-                    .font(.custom("Pretendard-Light", size: 32))
-                    .accessibilityAddTraits(.isHeader)
-                Text("마음속 이야기를 우주에 들려주세요.")
-                    .font(.custom("Pretendard-Light", size: 11))
-            }
-            .padding(.top, 82)
+        ZStack(alignment: .top) {
+            Text("Would You?")
+                .font(.custom("Pretendard-Light", size: 32))
+                .accessibilityAddTraits(.isHeader)
+                .position(x: 320, y: 101.5)
+
+            Text("마음속 이야기를 우주에 들려주세요.")
+                .font(.custom("Pretendard-Light", size: 11))
+                .position(x: 320, y: 138.5)
 
             Text("이곳은 어떤 고민도 판단하지 않아요.\n당신의 이야기는 하나의 별이 되어 우주에 남습니다.")
                 .font(.custom("Pretendard-Light", size: 11))
-                .lineSpacing(6)
-                .padding(.top, 186)
+                .multilineTextAlignment(.center)
+                .lineSpacing(5)
+                .frame(width: 350, height: 37)
+                .position(x: 320, y: 237.5)
 
             Button("시작하기") { step = 1 }
-                .buttonStyle(PillStyle(primary: true, width: 110))
-                .padding(.top, 296)
+                .buttonStyle(PillStyle(primary: true, width: 110, font: .custom("Pretendard-Light", size: 11)))
+                .position(x: 320, y: 310)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.leading, 62)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func instructions(_ guide: Guide) -> some View {
@@ -69,7 +70,7 @@ struct ContentView: View {
 
             VStack(spacing: 6) {
                 Text(guide.title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.custom("Pretendard-SemiBold", size: 16))
                     .accessibilityAddTraits(.isHeader)
                 Text(guide.message)
                     .font(.custom("Pretendard-Light", size: 11))
@@ -91,7 +92,7 @@ struct ContentView: View {
             HStack(spacing: 32) {
                 Button("이전") { step -= 1 }
                     .buttonStyle(PillStyle(primary: false, width: 100))
-                Button(step == guides.count ? "시작하기" : "다음") {
+                Button(step == guides.count ? "입장하기" : "다음") {
                     if step == guides.count {
                         Task { await enterRoom() }
                     } else {
@@ -135,10 +136,11 @@ struct ContentView: View {
     private struct PillStyle: ButtonStyle {
         let primary: Bool
         let width: CGFloat
+        var font: Font = .custom("Pretendard-SemiBold", size: 11)
 
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
-                .font(.system(size: 11, weight: .semibold))
+                .font(font)
                 .frame(width: width, height: 30)
                 .background(primary ? Color(red: 0.025, green: 0.03, blue: 0.09) : .black.opacity(0.27), in: Capsule())
                 .frame(height: 44)
