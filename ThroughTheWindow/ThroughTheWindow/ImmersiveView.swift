@@ -93,6 +93,30 @@ struct ImmersiveView: View {
             addBox(width: wallThickness, height: roomHeight, depth: sideWallLength, position: [-sideX, wallY, 0])  // 왼쪽 (-X)
             addBox(width: wallThickness, height: roomHeight, depth: sideWallLength, position: [sideX, wallY, 0])   // 오른쪽 (+X)
             
+            // 우주 배경
+            let universeSize: Float = 68
+            let universeMesh = MeshResource.generateSphere(radius: universeSize)
+            var universeMaterial = UnlitMaterial(color: .black)
+            if let universeTexture = try? await TextureResource(named: "DeepStarGalaxy") {
+                universeMaterial = UnlitMaterial(texture: universeTexture)
+            }
+            universeMaterial.faceCulling = .front
+            let universeEntity = ModelEntity(mesh: universeMesh, materials: [universeMaterial])
+            universeEntity.scale = [-1, 1, 1]
+            content.add(universeEntity)
+            
+            let universeStarSize: Float = 30
+            let universeStarMesh = MeshResource.generateSphere(radius: universeStarSize)
+            var universeStarMaterial = UnlitMaterial()
+            if let universeStarTexture = try? await TextureResource(named: "DeepStarForeground") {
+                universeStarMaterial = UnlitMaterial(texture: universeStarTexture)
+            }
+            universeStarMaterial.faceCulling = .front
+            universeStarMaterial.blending = .transparent(opacity: 1.0)
+            let universeStarEntity = ModelEntity(mesh: universeStarMesh, materials: [universeStarMaterial])
+            universeStarEntity.scale = [-1, 1, 1]
+            content.add(universeStarEntity)
+            
             // 달
             let moonPosition: SIMD3<Float> = [0, 10, -30]
             let moonMesh = MeshResource.generateSphere(radius: 5)
@@ -112,8 +136,6 @@ struct ImmersiveView: View {
             moonLight.components.set(DirectionalLightComponent.Shadow())
             moonLight.look(at: .zero, from: moonPosition, relativeTo:nil)
             content.add(moonLight)
-
-            
         }
         .task { await handOrbController.run() }
         .onDisappear {
