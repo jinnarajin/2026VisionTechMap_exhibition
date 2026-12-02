@@ -5,11 +5,17 @@ import Foundation
 /// all playback through one main mixer, input tap before app-added effects.
 /// Stages 2/3 extend that reference with live mic monitoring (not present in Apple's sample).
 final class KaraokeService {
-    /// Live output is the room tail only. The visitor already hears their own direct voice,
-    /// so no dry or discretely delayed copy is sent to the speakers.
+    /// The delay precedes the reverb, so the reverb's dry path is still delayed.
+    #if os(visionOS) && !targetEnvironment(simulator)
+    static let liveRoomMix: Float = 75
+    #else
     static let liveRoomMix: Float = 100
+    #endif
     /// Mixer volume stops at 1, so anything above that is applied as gain in the tail filter.
     static let liveOutputGainLimit = 8.0
+    var spatialEchoComparison = false
+    private var spatialReflection: AVAudioMixerNode?
+    private var spatialReflectionFilter: AVAudioUnitEQ?
     private var appliedOutputGain = 0.0
     private let liveTailFilter = AVAudioUnitEQ(numberOfBands: 2)
     private(set) var liveEcho = LiveEchoSettings()
@@ -29,7 +35,12 @@ final class KaraokeService {
     }
 
     private func applyLiveTailFilter() {
-        let lowCut = liveTailFilter.bands[0], highCut = liveTailFilter.bands[1]
+        configureTailFilter(liveTailFilter)
+        if let spatialReflectionFilter { configureTailFilter(spatialReflectionFilter) }
+    }
+
+    private func configureTailFilter(_ filter: AVAudioUnitEQ) {
+        let lowCut = filter.bands[0], highCut = filter.bands[1]
         lowCut.filterType = .highPass; lowCut.frequency = Float(liveEcho.lowCutHz); lowCut.bypass = false
         highCut.filterType = .lowPass; highCut.frequency = Float(liveEcho.highCutHz); highCut.bypass = false
     }
@@ -63,6 +74,7 @@ final class KaraokeService {
         var gain = simulatorMonitor ? min(monitorGain, 0.08) * simulatorMonitorBoost : monitorGain
         if usesSimulatorSpeakerMix { gain *= Self.simulatorSpeakerMonitorTrim }
         gain = stage >= 2 ? min(gain, liveVoiceMonitor ? Self.liveOutputGainLimit : 1) : 0
+        spatialReflection?.outputVolume = microphoneDelayOnly ? 0 : Float(gain) * 0.25
         appliedOutputGain = gain
         voiceGain.outputVolume = Float(min(gain, 1))
         if liveVoiceMonitor { liveTailFilter.globalGain = gain > 1 ? Float(20 * log10(gain)) : 0 }
@@ -78,7 +90,7 @@ final class KaraokeService {
     private var outputCheckID: UUID?
     private var microphoneDelayOnly = false
 
-    var canCheckLiveOutput: Bool { liveVoiceMonitor && engine.isRunning && outputCheckID == nil }
+    var canCheckLiveOutput: Bool { spatialReflection == nil && liveVoiceMonitor && engine.isRunning && outputCheckID == nil }
 
     private let backgroundGain = AVAudioMixerNode()
     private var backgroundFile: AVAudioFile?
@@ -120,6 +132,9 @@ final class KaraokeService {
     private var configurationObserver: NSObjectProtocol?
     var canRecoverStartup: (() -> Bool)?
     private var didRecoverStartup = false
+    // 진단 전용: 실기에서 엔진 구성 변경 알림이 오는지 기록만 한다. 동작은 바꾸지 않는다.
+    private var configurationLogObserver: NSObjectProtocol?
+    private var engineStartUptime = 0.0
 
     private func recoverAfterConfigurationChange() {
         guard configurationObserver != nil, !engine.isRunning,
@@ -195,6 +210,19 @@ final class KaraokeService {
             logEngineState("음성 처리 켜기 전")
         }
         #endif
+        #if !targetEnvironment(simulator)
+        configurationLogObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { [weak self] _ in
+            // 알림 큐에서는 엔진을 건드리지 않고 시각만 잡는다.
+            let now = ProcessInfo.processInfo.systemUptime
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let since = self.engineStartUptime > 0 ? String(format: "%.3f초", now - self.engineStartUptime) : "시작 호출 전"
+                self.diagnostic?("진단 · 엔진 구성 변경 알림 · start 호출 후 \(since) · 실행=\(self.engine.isRunning) · \(self.hardwareFormats)")
+            }
+        }
+        #endif
         if processed {
             try input.setVoiceProcessingEnabled(true)
             if configurationObserver != nil { logEngineState("음성 처리 켠 직후") }
@@ -227,7 +255,6 @@ final class KaraokeService {
             engine.connect(input, to: inputAdapter, format: nil)
         }
         try prepareGraph(source: inputAdapter, format: format, url: url, tuning: tuning, background: background, recordInput: recordInput, measureInput: true)
-        #if targetEnvironment(simulator)
         if liveVoiceMonitor {
             input.installTap(onBus: 0, bufferSize: 256, format: nil) { [weak self] buffer, time in
                 guard let self, let samples = buffer.floatChannelData?[0] else { return }
@@ -240,35 +267,60 @@ final class KaraokeService {
             }
             postAECTapInstalled = true
         }
-        #endif
         apply(tuning,muted:muted)
         engine.prepare()
         do {
             if configurationObserver != nil { logEngineState("엔진 시작 직전") }
+            engineStartUptime = ProcessInfo.processInfo.systemUptime
             try engine.start()
+            #if !targetEnvironment(simulator)
+            diagnostic?(String(format: "진단 · engine.start() 반환 · %.3f초 걸림 · 실행=\(engine.isRunning)", ProcessInfo.processInfo.systemUptime - engineStartUptime))
+            #endif
             if configurationObserver != nil { logEngineState("엔진 시작 직후") }
-            guard engine.isRunning || configurationObserver != nil else {
-                #if os(visionOS)
-                let route = AVAudioSession.sharedInstance().currentRoute
-                let inputs = route.inputs.map { $0.portType.rawValue }.joined(separator: ", ")
-                let outputs = route.outputs.map { $0.portType.rawValue }.joined(separator: ", ")
-                let details = " 입력 경로: \(inputs.isEmpty ? "없음" : inputs), 출력 경로: \(outputs.isEmpty ? "없음" : outputs)."
-                #else
-                let details = ""
-                #endif
-                throw NSError(domain: "Karaoke", code: 13, userInfo: [
-                    NSLocalizedDescriptionKey: "오디오 엔진이 시작 요청 후 실행되지 않았습니다." + details + " 음성 처리: \(processed ? "ON" : "OFF")."
-                ])
+            func voiceProcessingMatches() -> Bool {
+                !processed || (input.isVoiceProcessingBypassed == bypassVoiceProcessing &&
+                    input.isVoiceProcessingAGCEnabled == tuning.karaokeAGC &&
+                    input.isVoiceProcessingEnabled && engine.outputNode.isVoiceProcessingEnabled)
             }
-            guard !processed || (input.isVoiceProcessingBypassed==bypassVoiceProcessing &&
-                  input.isVoiceProcessingAGCEnabled==tuning.karaokeAGC &&
-                  input.isVoiceProcessingEnabled && engine.outputNode.isVoiceProcessingEnabled) else {
-                throw NSError(domain:"Karaoke",code:9,userInfo:[NSLocalizedDescriptionKey:"엔진 시작 후 음성 처리 상태가 요청과 달라 중단했습니다."])
+
+            var processingMatches = voiceProcessingMatches()
+            #if os(visionOS) && !targetEnvironment(simulator)
+            if processed, !engine.isRunning {
+                let session = AVAudioSession.sharedInstance()
+                let currentInput = input.outputFormat(forBus: 0)
+                let currentOutput = engine.outputNode.inputFormat(forBus: 0)
+                let inputs = session.currentRoute.inputs.map { $0.portType.rawValue }.joined(separator: ", ")
+                let outputs = session.currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: ", ")
+                let details = "입력 경로: \(inputs), 출력 경로: \(outputs) · 세션 \(session.sampleRate)Hz · \(hardwareFormats)"
+                guard processingMatches, session.isInputAvailable, currentInput.isEqual(inputFormat),
+                      currentOutput.channelCount > 0, currentOutput.sampleRate > 0 else {
+                    throw NSError(domain: "Karaoke", code: 13, userInfo: [
+                        NSLocalizedDescriptionKey: "음성 처리 중 엔진 정지 · 장치 또는 처리 상태 변경 · " + details
+                    ])
+                }
+
+                diagnostic?("음성 처리 중 엔진 정지 · 같은 설정으로 1회 재시작 · " + details)
+                do {
+                    try engine.start()
+                } catch {
+                    throw NSError(domain: "Karaoke", code: 13, userInfo: [
+                        NSLocalizedDescriptionKey: "오디오 엔진 재시작 실패 · " + details + " · " + error.localizedDescription,
+                        NSUnderlyingErrorKey: error
+                    ])
+                }
+                processingMatches = voiceProcessingMatches()
+                diagnostic?("엔진 재시작 결과 · 실행=\(engine.isRunning) · 음성 처리 일치=\(processingMatches)")
+            }
+            #endif
+            guard processingMatches else {
+                throw NSError(domain: "Karaoke", code: 9, userInfo: [
+                    NSLocalizedDescriptionKey: "엔진 시작 후 음성 처리 상태가 요청과 달라 중단했습니다."
+                ])
             }
             if configurationObserver != nil { logEngineState("음성 처리 상태 검사 직후") }
             guard engine.isRunning || configurationObserver != nil else {
                 throw NSError(domain: "Karaoke", code: 13, userInfo: [
-                    NSLocalizedDescriptionKey: "음성 처리 상태를 확인하는 동안 엔진이 중지되었습니다."
+                    NSLocalizedDescriptionKey: "음성 처리 상태 확인 후에도 엔진이 중지되어 있습니다. · " + hardwareFormats
                 ])
             }
             proof = "입력 AEC=\(input.isVoiceProcessingEnabled) / 출력 AEC=\(engine.outputNode.isVoiceProcessingEnabled) / 엔진 실행=\(engine.isRunning) / \(format.sampleRate)Hz 모노 / 효과 경로 음성 처리=\(processed && !input.isVoiceProcessingBypassed) / 처리 우회=\(input.isVoiceProcessingBypassed) / AGC=\(processed ? String(input.isVoiceProcessingAGCEnabled) : "해당 없음") / 잔향만=\(natural || liveVoiceMonitor) / 단계 \(stage) · 음향 제거 성능은 별도 검증"
@@ -311,8 +363,30 @@ final class KaraokeService {
             if natural || liveVoiceMonitor {
                 // Delay is fully wet (pre-delay only), so no immediate copy of the voice is played.
                 engine.connect(effectSource,to:delay,format:format)
-                engine.connect(delay,to:reverb,format:format)
+                if !liveVoiceMonitor || !spatialEchoComparison {
+                    engine.connect(delay, to: reverb, format: format)
+                }
                 if liveVoiceMonitor {
+                    if spatialEchoComparison {
+                        let reflection = AVAudioMixerNode()
+                        let filter = AVAudioUnitEQ(numberOfBands: 2)
+                        let environment = AVAudioEnvironmentNode()
+                        spatialReflection = reflection
+                        spatialReflectionFilter = filter
+                        engine.attach(reflection)
+                        engine.attach(filter)
+                        engine.attach(environment)
+                        engine.connect(delay, to: [
+                            AVAudioConnectionPoint(node: reverb, bus: 0),
+                            AVAudioConnectionPoint(node: filter, bus: 0)
+                        ], fromBus: 0, format: format)
+                        engine.connect(filter, to: reflection, format: format)
+                        engine.connect(reflection, to: environment, format: format)
+                        engine.connect(environment, to: engine.mainMixerNode, format: effectFormat)
+                        reflection.position = AVAudio3DPoint(x: 0, y: 0, z: -1)
+                        reflection.renderingAlgorithm = .HRTF
+                        diagnostic?("잔향 비교 · 정면 1m 가상 구 · 공간 반사")
+                    }
                     applyLiveTailFilter()
                     engine.attach(liveTailFilter)
                     engine.connect(reverb,to:liveTailFilter,format:effectFormat)
@@ -345,7 +419,7 @@ final class KaraokeService {
         if recordInput || measureInput { engine.connect(engine.mainMixerNode,to:engine.outputNode,format:nil) }
         if recordInput || measureInput { source.installTap(onBus:0,bufferSize:256,format:format) { [weak self] b,time in
             if let p=b.floatChannelData?[0] {self?.inputContinuity.observe(sampleTime:time.isSampleTimeValid ? time.sampleTime:nil,samples:p,count:Int(b.frameLength))}
-            do { guard try capture?.write(b) != false else { return } } catch { self?.onFailure?(error.localizedDescription); return }
+            _ = capture?.write(b)
             guard let self, let p = b.floatChannelData?[0] else { return }
             self.inputFrames += Int64(b.frameLength)
             let shouldReport = self.inputFrames >= self.lastInputReport
@@ -470,6 +544,7 @@ final class KaraokeService {
         microphoneDelayOnly = enabled
         guard outputCheckID == nil else { return }
         restoreLiveMix()
+        if let tuning = lastApplied { updateVoiceGain(tuning) }
     }
 
     private func restoreLiveMix() {
@@ -484,7 +559,7 @@ final class KaraokeService {
     }
     private func reverbMix(for tuning: Tuning) -> Float {
         if let roomMixOverride { return roomMixOverride }
-        if liveVoiceMonitor { return Self.liveRoomMix }
+        if liveVoiceMonitor { return spatialReflection == nil ? Self.liveRoomMix : 100 }
         if softerTail { return 80 }
         return Float(min(30, max(0, tuning.karaokeReverb)))
     }
@@ -533,6 +608,10 @@ final class KaraokeService {
     }
 
     func blockInput(){
+        if let observer = configurationLogObserver {
+            NotificationCenter.default.removeObserver(observer)
+            configurationLogObserver = nil
+        }
         if let observer = configurationObserver {
             logEngineState("앱의 중지 요청 직전")
             NotificationCenter.default.removeObserver(observer)

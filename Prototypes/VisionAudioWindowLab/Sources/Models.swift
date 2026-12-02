@@ -163,22 +163,29 @@ struct LiveEchoSettings: Equatable {
     static let makeupRange = 1.0...12.0
     static let lowCutRange = 60.0...400.0
     static let highCutRange = 3_000.0...12_000.0
+    #if os(visionOS) && !targetEnvironment(simulator)
+    var room = Room.mediumRoom
+    static let defaultMakeup = 6.0
+    private static let defaultHighCutHz = 4_000.0
+    #else
     var room = Room.largeHall
-    /// A fully wet tail carries less level than the dry voice it replaces.
-    var makeup = 2.0
+    static let defaultMakeup = 2.0
+    private static let defaultHighCutHz = 6_000.0
+    #endif
+    var makeup = Self.defaultMakeup
     /// The speaker-to-microphone loop usually starts ringing at the extremes, so the tail
     /// sent to the speakers is band-limited to the range that carries the voice.
     var lowCutHz = 180.0
-    var highCutHz = 6_000.0
+    var highCutHz = Self.defaultHighCutHz
 
     var clamped: LiveEchoSettings {
         func clamp(_ value: Double, _ range: ClosedRange<Double>, _ fallback: Double) -> Double {
             value.isFinite ? min(range.upperBound, max(range.lowerBound, value)) : fallback
         }
         var copy = self
-        copy.makeup = clamp(makeup, Self.makeupRange, 2)
+        copy.makeup = clamp(makeup, Self.makeupRange, Self.defaultMakeup)
         copy.lowCutHz = clamp(lowCutHz, Self.lowCutRange, 180)
-        copy.highCutHz = clamp(highCutHz, Self.highCutRange, 6_000)
+        copy.highCutHz = clamp(highCutHz, Self.highCutRange, Self.defaultHighCutHz)
         return copy
     }
     var summary: String {

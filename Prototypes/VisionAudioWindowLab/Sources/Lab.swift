@@ -36,6 +36,7 @@ import UIKit
     @Published var simulatorMonitorBoost = KaraokeService.defaultSimulatorBoost {
         didSet { service?.setSimulatorMonitorBoost(simulatorMonitorBoost) }
     }
+    @Published var spatialEchoComparison = false
     @Published var liveEcho = LiveEchoSettings() {
         didSet { service?.setLiveEcho(liveEcho) }
     }
@@ -139,6 +140,8 @@ import UIKit
             tuning = reference
             #if targetEnvironment(simulator)
             tuning.karaokeDelay = 0.22
+            #elseif os(visionOS)
+            tuning.karaokeDelay = 0.050
             #endif
             let store = try LabDisk.standard()
             var unreadable = 0
@@ -443,7 +446,7 @@ import UIKit
     }
 
     private var openToken: UUID?
-    private func startCapture(_ token: UUID) {
+    private func startCapture(_ token: UUID, retryingStartup: Bool = false) {
         guard canCollect, boundary.owns(token), phase == .open, let account, let consent, let disk else {
             stop(reason: "시작 조건 변경 · 창문을 다시 열어주세요.")
             return
@@ -532,6 +535,7 @@ import UIKit
                 guard let self else { return false }
                 return self.captureID == id && self.phase == .open && self.canCollect && !self.received
             }
+            audio.spatialEchoComparison = mode == .live && spatialEchoComparison
             audio.setLiveEcho(liveEcho)
             try audio.start(url: disk.audio(take), tuning: effective, background: effective.karaokeStage == 3 ? background : nil,
                             muted: muted, bypassVoiceProcessing: mode == .processingBypassed,
@@ -579,7 +583,15 @@ import UIKit
                     try? await Task.sleep(for: .seconds(4))
                     guard captureID == id, recording, !received else { return }
                     let message = "\(mode.title) · 4초 동안 마이크 버퍼 미수신"
-                    report(message)
+                    updateAudioRoute(audioSession)
+                    report("\(message) · 엔진 실행=\(audio.engine.isRunning) · \(audioRoute) · \(audio.hardwareFormats)")
+                    #if !targetEnvironment(simulator)
+                    if usesProcessing, !retryingStartup, mode == .live || mode == .processingKept {
+                        report("첫 마이크 버퍼 미수신 · 음성 처리 유지, 오디오 세션 1회 재시도", level: "INFO")
+                        finishCapture(reason: message, interrupted: true, retryStartup: token)
+                        return
+                    }
+                    #endif
                     stop(reason: message, interrupted: true)
                 }
             }
@@ -704,7 +716,7 @@ import UIKit
     }
 
     private func finishCapture(reason: String, interrupted: Bool, renderPhrase token: UUID? = nil,
-                               sentenceHasSpeech: Bool = false, discardSilentSentence: Bool = false) {
+                               sentenceHasSpeech: Bool = false, discardSilentSentence: Bool = false, retryStartup: UUID? = nil) {
         status = reason
         captureID = nil
         startWithOutputCheck = false
@@ -730,7 +742,8 @@ import UIKit
                 format: "실시간 잔향 · 입력 최대 RMS %.5f · 말소리 기준 %.5f · 출력 최대 RMS %.5f · 종료 시 잔향 게인 %.3f · 지연 %.0fms · 딜레이 믹스 %.1f%%",
                 liveInputMaxRMS, liveSpeechThreshold, liveOutputMaxRMS, audio.echoOutputGain, audio.echoDelayMilliseconds, audio.echoWetMix
             )
-            let message = "\(levels) · \(audio.liveEcho.summary) · \(audioRoute) · 종료 사유: \(reason)"
+            let postAEC = audio.postAECSignalSummary ?? "버퍼 없음"
+            let message = "\(levels) · 마이크 노드(AEC 이후): \(postAEC) · \(audio.liveEcho.summary) · \(audioRoute) · 종료 사유: \(reason)"
             report(message, level: "INFO")
             print(message)
             status = reason
@@ -741,6 +754,14 @@ import UIKit
             defer {
                 if token != nil { segmentBusy = false }
                 finishWork()
+                if let retryStartup {
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(350))
+                        refreshPermission()
+                        guard boundary.owns(retryStartup), phase == .open, service == nil, session == ownership else { return }
+                        startCapture(retryStartup, retryingStartup: true)
+                    }
+                }
                 if listenAgain, let token, boundary.owns(token), canCollect, tuning.sentenceAutomatic {
                     nextPhrase()
                 }

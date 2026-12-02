@@ -43,7 +43,7 @@ final class CaptureWriter: @unchecked Sendable {
         timer = source; source.resume()
     }
     deinit { timer?.cancel(); if DispatchQueue.getSpecific(key: queueKey) == true { drain(); finalize() } else { queue.sync { drain(); finalize() } }; rt_destroy(state) }
-    @discardableResult func write(_ buffer: AVAudioPCMBuffer) throws -> Bool {
+    @discardableResult func write(_ buffer: AVAudioPCMBuffer) -> Bool {
         let index = rt_reserve(state)
         guard index >= 0 else { return false }
         let target = slots[Int(index)]

@@ -5,11 +5,10 @@ import UIKit
 @main struct VisionAudioWindowLabApp: App {
     @StateObject private var lab = Lab()
     @Environment(\.scenePhase) private var scenePhase
-    private let developerMode = ProcessInfo.processInfo.arguments.contains("--judy-developer")
 
     var body: some Scene {
         WindowGroup("실험 창문", id: "window") {
-            WindowView(lab: lab, developerMode: developerMode)
+            WindowView(lab: lab, developerMode: true)
                 .onDisappear { lab.stop(reason: "실험 창 닫힘 · 수집과 출력 중단", interrupted: true) }
                 .onChange(of: scenePhase, initial: true) { _, phase in lab.scene(phase) }
         }
@@ -500,6 +499,12 @@ struct Controls: View {
             VStack(alignment: .leading, spacing: 12) {
                 slider("목소리 출력", \.karaokeMonitor, 0...0.2, digits: 3)
                 if lab.mode == .live {
+                    Picker("잔향 비교", selection: $lab.spatialEchoComparison) {
+                        Text("기본 잔향").tag(false)
+                        Text("구에서 퍼지는 잔향").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(!lab.closedAndIdle)
                     LabeledContent("울림 크기", value: String(format: "×%.1f", lab.liveEcho.makeup))
                     Slider(value: $lab.liveEcho.makeup, in: LiveEchoSettings.makeupRange, step: 0.5) {
                         Text("울림 크기")
