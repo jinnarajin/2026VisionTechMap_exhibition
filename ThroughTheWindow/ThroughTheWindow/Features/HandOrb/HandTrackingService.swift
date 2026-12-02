@@ -4,6 +4,10 @@ import simd
 
 @MainActor
 final class HandTrackingService {
+    enum HandPresence {
+        case tracked, untracked, removed
+    }
+
     enum Status {
         case tracking, denied, unavailable, failed
     }
@@ -26,7 +30,7 @@ final class HandTrackingService {
 
     func run(
         onStatus: (Status) -> Void,
-        onHands: (HandsTogetherDetector.Palm?, HandsTogetherDetector.Palm?) -> Void,
+        onHands: (HandsTogetherDetector.Palm?, HandsTogetherDetector.Palm?, HandPresence, HandPresence) -> Void,
         onDiagnostic: (Bool, String, Bool) -> Void = { _, _, _ in }
     ) async {
         guard HandTrackingProvider.isSupported else {
@@ -59,6 +63,8 @@ final class HandTrackingService {
 
             var left: HandsTogetherDetector.Palm?
             var right: HandsTogetherDetector.Palm?
+            var leftPresence = HandPresence.untracked
+            var rightPresence = HandPresence.untracked
             var leftWrist: SIMD3<Float>?
             var rightWrist: SIMD3<Float>?
             var wristReferences: [HandAnchor.Chirality: WristReference] = [:]
@@ -74,6 +80,7 @@ final class HandTrackingService {
                 let translation = anchor.originFromAnchorTransform.columns.3
                 let wrist = SIMD3(translation.x, translation.y, translation.z)
                 let tracked = update.event != .removed && anchor.isTracked
+                let presence: HandPresence = update.event == .removed ? .removed : (tracked ? .tracked : .untracked)
                 let otherWrist = isLeft ? rightWrist : leftWrist
                 let handsNearby = otherWrist.map {
                     simd_distance(wrist, $0) <= HandOrbSettings.nearbyHandDistance
@@ -145,13 +152,15 @@ final class HandTrackingService {
                 }
                 #endif
                 if isLeft {
+                    leftPresence = presence
                     leftWrist = tracked ? wrist : nil
                     left = palm
                 } else {
+                    rightPresence = presence
                     rightWrist = tracked ? wrist : nil
                     right = palm
                 }
-                onHands(left, right)
+                onHands(left, right, leftPresence, rightPresence)
             }
             if !Task.isCancelled, activeSession === session { onStatus(.unavailable) }
         } catch {

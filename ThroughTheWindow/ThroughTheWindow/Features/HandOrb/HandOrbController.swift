@@ -105,14 +105,24 @@ final class HandOrbController {
                 self.detector = HandsTogetherDetector()
                 self.reading = .init()
             }
-        }, onHands: { left, right in
+        }, onHands: { left, right, leftPresence, rightPresence in
             let now = ProcessInfo.processInfo.systemUptime
             #if DEBUG
             self.summarizeTracking(left: left?.upScore, right: right?.upScore, now: now)
             #endif
             let temporarilyMissing = left == nil || right == nil
             let weakestKnownScore = min(left?.upScore ?? 1, right?.upScore ?? 1)
-            if self.reading.isHeld, temporarilyMissing, weakestKnownScore >= HandOrbSettings.exitUpScore {
+            if self.reading.isHeld, temporarilyMissing, weakestKnownScore >= HandOrbSettings.exitUpScore,
+               leftPresence != .removed, rightPresence != .removed {
+                if leftPresence == .tracked, rightPresence == .tracked {
+                    // 손은 그대로 있고 방향만 비면 마지막 구 위치를 유지한다.
+                    #if DEBUG
+                    self.finishTrackingLoss("양손 추적 복구", now: now)
+                    #endif
+                    self.cancelTrackingLoss()
+                    return
+                }
+
                 // 잠깐 가려진 관절은 마지막 위치를 유지하고, 새 프레임이 없어도 시간이 지나면 끈다.
                 #if DEBUG
                 self.logTrackingLoss(leftMissing: left == nil, rightMissing: right == nil, now: now)
@@ -122,10 +132,13 @@ final class HandOrbController {
             }
 
             #if DEBUG
-            self.finishTrackingLoss(
-                weakestKnownScore < HandOrbSettings.exitUpScore ? "방향 기준 이탈" : "양손 복구",
-                now: now
-            )
+            let lossEndReason: String
+            if leftPresence == .removed || rightPresence == .removed {
+                lossEndReason = "손 제거"
+            } else {
+                lossEndReason = weakestKnownScore < HandOrbSettings.exitUpScore ? "방향 기준 이탈" : "양손 복구"
+            }
+            self.finishTrackingLoss(lossEndReason, now: now)
             #endif
             self.cancelTrackingLoss()
             let next = self.detector.update(left: left, right: right, now: now)
