@@ -23,6 +23,7 @@ const SUPABASE_KEY = 'sb_publishable_cpG6ASsoYKMpSlnpGfezCg_DkSv4UNW'; // 공개
 
 // cells: 예약 한 건이 차지하는 5분 칸 수 (supabase 의 teams.minutes = cells × 5 와 맞춥니다). takes: 화면에 보여 주는 체험 시간.
 // c: 패널 바탕색, art: 그 위에 올리는 도형(SVG, 100×100 좌표).
+// bg: 사진을 자르지 않고 전체를 보여 줄 때 남는 자리를 채우는 색 (bg2 는 img2 용). 없으면 사진이 자리를 꽉 채웁니다.
 // 사진이 생기면 img: 'img/파일이름.jpg' 를 추가하세요. img 가 있으면 도형 대신 사진을 꽉 채워 보여줍니다.
 const PROJECTS = [
   { id: 'window', name: 'Through the Window', tag: '창문 너머의 풍경으로 쉬어가는 시간',
@@ -43,12 +44,12 @@ const PROJECTS = [
     team: ['비비', '목련'], vp: true, cells: 2, takes: '약 7분', c: '#000000',
     art: '<path d="M60 0h11L51 100H40z" fill="#C9A27A" opacity=".3"/><circle cx="56" cy="52" r="1.7" fill="#9CC4EA"/>',
     desc: ['창백한 푸른 점을 모티브로 하는 Apple Vision Pro 몰입형 전시(Full Space)입니다.'] },
-  { id: 'safedial-saber', img: 'img/safedial.webp', img2: 'img/saber.webp', name: 'SafeDial & Saber Duel', tag: '아이폰으로 느끼는 소리와 진동',
+  { id: 'safedial-saber', img: 'img/safedial.webp', img2: 'img/saber.webp', bg: '#D7DFE6', bg2: '#151F2C', ink: 'swap', name: 'SafeDial & Saber Duel', tag: '아이폰으로 느끼는 소리와 진동',
     team: ['카를', '비케이'], vp: false, cells: 1, takes: '1~3분', c: '#D7261E',
     art: '<circle cx="50" cy="52" r="44" fill="#000"/><circle cx="50" cy="52" r="37" fill="none" stroke="#fff" stroke-width="6" stroke-dasharray="1 4.812"/><circle cx="50" cy="52" r="19" fill="#D7261E"/><path d="M50 0l5 9H45z" fill="#fff"/>',
     desc: ['자물쇠(SafeDial): ARKit 공간 위치 추적과 Core Haptics. 아이폰을 앞뒤로 움직여 자물쇠를 찾고, 다이얼을 돌릴 때 소리와 진동을 느낍니다.',
            '라이트세이버(Saber Duel): Core Motion 동작 감지, Nearby Interaction 거리 측정, Core Haptics. 휘두르는 동작과 두 기기 사이의 거리로 격돌을 판정하고, 소리와 진동으로 전달합니다.'] },
-  { id: 'wakppu', img: 'img/wakppu.webp', name: '왁뿌볼 뿌시기', tag: 'Hand Tracking으로 뿌시는 왁뿌볼',
+  { id: 'wakppu', img: 'img/wakppu.webp', bg: '#F4DB79', ink: 'dark', name: '왁뿌볼 뿌시기', tag: 'Hand Tracking으로 뿌시는 왁뿌볼',
     team: ['린', '제제', '아해'], vp: true, cells: 1, takes: '약 5분', c: '#E8356F',
     art: '<circle cx="50" cy="50" r="43" fill="#FFE14D"/><path d="M52 7l-7 22 13 10-11 15 9 14-5 24" fill="none" stroke="#E8356F" stroke-width="2.6" stroke-linejoin="round"/>',
     desc: ['Hand Tracking을 사용해 왁뿌볼을 손으로 직접 뿌시는 게임입니다.'] },

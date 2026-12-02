@@ -121,6 +121,15 @@
   .need { display: inline-block; font-size: 13px; font-weight: 600; line-height: 1.3; }
   .hero { position: relative; aspect-ratio: 16 / 9; background: var(--art) no-repeat center / auto 64%, var(--c); }
   .hero.photo { background: var(--art) center / cover; }
+  /* bg 가 있는 프로젝트: 사진을 자르지 않고 전체를 보여 주고, 남는 자리는 사진 바탕색으로 채웁니다 */
+  .fill.fit, .hero.fit { background: var(--art) no-repeat center / contain, var(--bg); }
+  /* 바탕이 밝은 사진 위에서는 프로젝트 이름과 화살표를 검은 글자로 (ink: 'dark').
+     사진 두 장의 밝기가 다르면 사진이 바뀌는 때에 맞춰 글자색도 바꿉니다 (ink: 'swap', 첫 장이 밝은 경우). */
+  .panel.on.ink-dark { color: var(--ink); }
+  .panel.ink-swap { animation: ink 8s infinite; }
+  .panel.on.ink-swap { color: var(--onc); }
+  @keyframes ink { 0%, 40% { --onc: var(--ink); } 50%, 90% { --onc: #fff; } 100% { --onc: var(--ink); } }
+  .fit.two::after { background: var(--art2) no-repeat center / contain, var(--bg2); }
   /* 상세 화면의 예약 폼은 위쪽 소개 글과 같은 폭을 씁니다 (왼쪽 끝과 오른쪽 끝이 위아래로 맞음) */
   .body form { max-width: none; }
 
@@ -176,6 +185,9 @@ const need = p => p.vp ? 'Vision Pro로 체험' : 'iPhone으로 체험';
 const paint = (el, p) => {
   el.classList.toggle('photo', !!p.img);
   el.classList.toggle('two', !!p.img2);
+  el.classList.toggle('fit', !!p.bg);
+  el.style.setProperty('--bg', p.bg || 'none');
+  el.style.setProperty('--bg2', p.bg2 || 'none');
   el.style.setProperty('--art2', p.img2 ? `url("${encodeURI(p.img2)}")` : 'none');
   el.style.setProperty('--c', p.c);
   el.style.setProperty('--art', p.img ? `url("${encodeURI(p.img)}")` : `url("data:image/svg+xml,${encodeURIComponent(
@@ -188,7 +200,7 @@ $('when').innerHTML = WHEN;
 const acc = $('acc');
 acc.style.setProperty('--rest', PROJECTS.length - 1); // 접혀 있는 패널 수 → 펼친 패널의 폭 계산에 씁니다
 acc.innerHTML = PROJECTS.map(p => `
-  <button class="panel" data-id="${p.id}" aria-label="${esc(p.name)} 소개와 예약">
+  <button class="panel${p.ink ? ' ink-' + p.ink : ''}" data-id="${p.id}" aria-label="${esc(p.name)} 소개와 예약">
     <span class="fill"></span><span class="name">${esc(p.name)}</span>
   </button>`).join('');
 acc.querySelectorAll('.fill').forEach((el, i) => paint(el, PROJECTS[i]));
