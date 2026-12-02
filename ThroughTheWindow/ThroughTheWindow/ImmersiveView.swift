@@ -12,6 +12,7 @@ import RealityKitContent
 struct ImmersiveView: View {
     @State private var handOrbController = HandOrbController()
     @State private var orbUpdates: EventSubscription?
+    @Environment(AppModel.self) private var appModel
 
     var body: some View {
         RealityView { content in
@@ -139,16 +140,36 @@ struct ImmersiveView: View {
             let universeStarEntity = ModelEntity(mesh: universeStarMesh, materials: [universeStarMaterial])
             content.add(universeStarEntity)
             
-            // 달
             let moonPosition: SIMD3<Float> = [0, 10, -30]
-            let moonMesh = MeshResource.generateSphere(radius: 5)
-            var moonMaterial = UnlitMaterial(color: .white)
-            if let moonTexture = try? await TextureResource(named: "lroc_color_2k") {
-                moonMaterial = UnlitMaterial(texture: moonTexture)
+            if appModel.showsMoon {
+                // 달
+                let moonMesh = MeshResource.generateSphere(radius: 5)
+                var moonMaterial = UnlitMaterial(color: .white)
+                if let moonTexture = try? await TextureResource(named: "lroc_color_2k") {
+                    moonMaterial = UnlitMaterial(texture: moonTexture)
+                }
+                let moonEntity = ModelEntity(mesh: moonMesh, materials: [moonMaterial])
+                moonEntity.position = moonPosition
+                content.add(moonEntity)
+            } else {
+                // 성운: 세 겹(배경, 껍질, 빛)
+                let nebulaLayers: [(name: String, width: Float, z: Float)] = [
+                    ("SouthernRingBackdrop", 46, -25),
+                    ("SouthernRingShell", 37, -20),
+                    ("SouthernRingGlow", 32, -17)
+                ]
+                for layer in nebulaLayers {
+                    guard let texture = try? await TextureResource(named: layer.name) else { continue }
+                    var material = UnlitMaterial(texture: texture)
+                    material.blending = .transparent(opacity: 1.0)  // 투명한 부분이 비치게
+                    // 이미지 비율(2048×1907)에 맞춰 높이를 정한다
+                    let mesh = MeshResource.generatePlane(width: layer.width, height: layer.width * 0.93125)
+                    let nebulaEntity = ModelEntity(mesh: mesh, materials: [material])
+                    nebulaEntity.position = [0, 1, layer.z]
+                    content.add(nebulaEntity)
+                }
             }
-            let moonEntity = ModelEntity(mesh: moonMesh, materials: [moonMaterial])
-            moonEntity.position = moonPosition
-            content.add(moonEntity)
+            
             
             // 달빛
             let moonLight = Entity()
