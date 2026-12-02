@@ -93,6 +93,11 @@ struct ImmersiveView: View {
                     applyResponse(intensity)
                 }
 
+                // 첫 반사음이 구가 있는 방향에서 들리도록 머리 기준 위치를 넘긴다.
+                if let fromHead = controller.positionFromHead(orb.position) {
+                    levelSource.setEchoPosition(fromHead)
+                }
+
                 // 손이 멈춰 있어도 구 안에 번진 색이 천천히 흐른다.
                 auroraPhase = (auroraPhase + Float(event.deltaTime) * 0.85).truncatingRemainder(dividingBy: 2 * .pi)
                 auroraColors.orientation = simd_quatf(angle: auroraPhase, axis: [0, 0, 1])

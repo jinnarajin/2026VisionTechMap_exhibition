@@ -1,4 +1,5 @@
 import Foundation
+import simd
 import Observation
 
 @MainActor
@@ -189,6 +190,13 @@ final class HandOrbController {
         #else
         reading.isHeld
         #endif
+    }
+
+    /// 방 좌표의 한 점을 머리 기준 좌표로 바꾼다. 머리 위치를 모르면 nil.
+    func positionFromHead(_ point: SIMD3<Float>) -> SIMD3<Float>? {
+        guard let head = tracking.headTransform() else { return nil }
+        let local = simd_inverse(head) * SIMD4<Float>(point, 1)
+        return SIMD3(local.x, local.y, local.z)
     }
 
     var orbPosition: SIMD3<Float>? {
