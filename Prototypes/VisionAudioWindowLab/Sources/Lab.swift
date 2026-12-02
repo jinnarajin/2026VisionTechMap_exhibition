@@ -141,6 +141,7 @@ import UIKit
             #if targetEnvironment(simulator)
             tuning.karaokeDelay = 0.22
             #elseif os(visionOS)
+            tuning.karaokeMonitor = 0.191
             tuning.karaokeDelay = 0.050
             #endif
             let store = try LabDisk.standard()

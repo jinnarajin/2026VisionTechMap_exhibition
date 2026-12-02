@@ -164,18 +164,20 @@ struct LiveEchoSettings: Equatable {
     static let lowCutRange = 60.0...400.0
     static let highCutRange = 3_000.0...12_000.0
     #if os(visionOS) && !targetEnvironment(simulator)
-    var room = Room.mediumRoom
-    static let defaultMakeup = 6.0
-    private static let defaultHighCutHz = 4_000.0
+    var room = Room.cathedral
+    static let defaultMakeup = 10.0
+    private static let defaultLowCutHz = 80.0
+    private static let defaultHighCutHz = 11_500.0
     #else
     var room = Room.largeHall
     static let defaultMakeup = 2.0
+    private static let defaultLowCutHz = 180.0
     private static let defaultHighCutHz = 6_000.0
     #endif
     var makeup = Self.defaultMakeup
     /// The speaker-to-microphone loop usually starts ringing at the extremes, so the tail
     /// sent to the speakers is band-limited to the range that carries the voice.
-    var lowCutHz = 180.0
+    var lowCutHz = Self.defaultLowCutHz
     var highCutHz = Self.defaultHighCutHz
 
     var clamped: LiveEchoSettings {
@@ -184,7 +186,7 @@ struct LiveEchoSettings: Equatable {
         }
         var copy = self
         copy.makeup = clamp(makeup, Self.makeupRange, Self.defaultMakeup)
-        copy.lowCutHz = clamp(lowCutHz, Self.lowCutRange, 180)
+        copy.lowCutHz = clamp(lowCutHz, Self.lowCutRange, Self.defaultLowCutHz)
         copy.highCutHz = clamp(highCutHz, Self.highCutRange, Self.defaultHighCutHz)
         return copy
     }
