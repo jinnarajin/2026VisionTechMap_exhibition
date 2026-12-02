@@ -24,13 +24,33 @@ struct ImmersiveView: View {
             #endif
 
             // 두 손의 자세를 인식하면 표시하는 흰 구.
+            var orbMaterial = PhysicallyBasedMaterial()
+            orbMaterial.baseColor = .init(tint: .white)
+            orbMaterial.roughness = .init(floatLiteral: 1.0)
+            // 방의 조명과 별개로 구 표면 자체가 흰빛을 내도록 한다.
+            orbMaterial.emissiveColor = .init(color: .white)
+            orbMaterial.emissiveIntensity = HandOrbSettings.orbEmissiveIntensity
+            orbMaterial.blending = .transparent(opacity: .init(floatLiteral: 0.9))
             let orb = ModelEntity(
-                mesh: .generateSphere(radius: 0.037),
-                materials: [UnlitMaterial(color: .white)]
+                mesh: .generateSphere(radius: HandOrbSettings.orbMaximumRadius),
+                materials: [orbMaterial]
             )
             // 흰 구가 기존 월광에 그림자를 만들지 않도록 한다.
             orb.components.set(DynamicLightShadowComponent(castsShadow: false))
             orb.name = "HandOrb"
+            let facingViewer = Entity()
+            facingViewer.components.set(BillboardComponent())
+            let auroraColors = Entity()
+            if let glow = try? HandOrbGlow.makeEntity() {
+                auroraColors.addChild(glow)
+            }
+            if let aurora = try? HandOrbAurora.makeEntity() {
+                auroraColors.addChild(aurora)
+            }
+            // 같은 부모를 회전시켜 안쪽 색과 바깥 번짐의 방향을 맞춘다.
+            facingViewer.addChild(auroraColors)
+            orb.addChild(facingViewer)
+            var auroraPhase: Float = 0
             orb.isEnabled = false
             content.add(orb)
             let controller = handOrbController
@@ -44,6 +64,10 @@ struct ImmersiveView: View {
                     orb.isEnabled = true
                     return
                 }
+
+                // 손이 멈춰 있어도 구 안에 번진 색이 천천히 흐른다.
+                auroraPhase = (auroraPhase + Float(event.deltaTime) * 0.85).truncatingRemainder(dividingBy: 2 * .pi)
+                auroraColors.orientation = simd_quatf(angle: auroraPhase, axis: [0, 0, 1])
 
                 // 손 추적 목표 사이를 렌더링 프레임마다 부드럽게 따라간다.
                 let offset = target - orb.position

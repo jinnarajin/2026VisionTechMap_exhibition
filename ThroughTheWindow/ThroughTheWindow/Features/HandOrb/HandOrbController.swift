@@ -8,6 +8,7 @@ final class HandOrbController {
     private var detector = HandsTogetherDetector()
     private(set) var status: HandTrackingService.Status?
     private(set) var reading = HandsTogetherDetector.Reading()
+    @ObservationIgnored private var orbMidpoint: SIMD3<Float>?
     @ObservationIgnored private var trackingLossTask: Task<Void, Never>?
     private var lastDebugUpdate: TimeInterval = -.infinity
 
@@ -87,7 +88,7 @@ final class HandOrbController {
         return [0, 1.05, -0.8]
         #else
         // 두 손바닥의 중점보다 15cm 위에 흰 구를 띄운다.
-        return reading.midpoint.map { $0 + SIMD3<Float>(0, 0.15, 0) }
+        return orbMidpoint.map { $0 + SIMD3<Float>(0, 0.15, 0) }
         #endif
     }
 
@@ -104,6 +105,7 @@ final class HandOrbController {
                 self.cancelTrackingLoss()
                 self.detector = HandsTogetherDetector()
                 self.reading = .init()
+                self.orbMidpoint = nil
             }
         }, onHands: { left, right, leftPresence, rightPresence in
             let now = ProcessInfo.processInfo.systemUptime
@@ -142,6 +144,8 @@ final class HandOrbController {
             #endif
             self.cancelTrackingLoss()
             let next = self.detector.update(left: left, right: right, now: now)
+            // 구의 목표 위치는 디버그 숫자의 갱신 간격과 무관하게 받는다.
+            self.orbMidpoint = next.midpoint
             let trackingChanged = (next.leftUp == nil) != (self.reading.leftUp == nil) ||
                 (next.rightUp == nil) != (self.reading.rightUp == nil)
             let poseChanged = next.isHeld != self.reading.isHeld
@@ -177,6 +181,7 @@ final class HandOrbController {
             self.trackingLossTask = nil
             self.detector = HandsTogetherDetector()
             self.reading = .init()
+            self.orbMidpoint = nil
             self.lastDebugUpdate = -.infinity
             #if DEBUG
             self.finishTrackingLoss("만료", now: ProcessInfo.processInfo.systemUptime)
@@ -197,6 +202,7 @@ final class HandOrbController {
         tracking.stop()
         detector = HandsTogetherDetector()
         reading = .init()
+        orbMidpoint = nil
         status = nil
         #if DEBUG
         trackingSummary = TrackingSummary()

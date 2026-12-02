@@ -16,6 +16,10 @@ enum HandOrbSettings {
     static let estimatedPalmNormalAgreement: Float = 0.94
     static let wristFallbackDuration: TimeInterval = 0.12
     static let candidateTrackingGap: TimeInterval = 0.12
+    // 탁구공 지름 4cm를 표시 크기와 이후 발화 반응의 최대 크기로 사용한다.
+    static let orbMaximumRadius: Float = 0.02
+    // 실기에서 어두운 장면을 보며 맞출 발광 강도.
+    static let orbEmissiveIntensity: Float = 2.0
     static let orbSmoothingTime: TimeInterval = 0.10
     static let trackingLossGrace: Duration = .milliseconds(150)
 }
