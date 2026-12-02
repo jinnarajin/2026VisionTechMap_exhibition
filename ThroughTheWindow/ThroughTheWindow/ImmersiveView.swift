@@ -101,7 +101,8 @@ struct ImmersiveView: View {
                 }
 
                 // 첫 반사음이 구가 있는 방향에서 들리도록 머리 기준 위치를 넘긴다.
-                if let fromHead = controller.positionFromHead(orb.position) {
+                // 울림이 나는 동안에만 머리 위치를 읽는다.
+                if isListening, let fromHead = controller.positionFromHead(orb.position) {
                     levelSource.setEchoPosition(fromHead)
                 }
 
