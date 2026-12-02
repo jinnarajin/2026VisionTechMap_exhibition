@@ -89,11 +89,24 @@ struct ImmersiveView: View {
             // 바닥과 벽이 함께 쓰는 어두운 재질
             let roomMaterial = SimpleMaterial(color: .darkGray,roughness: 1.0, isMetallic: false)
 
+            // 어두운 환경 조명: mixed 몰입에서 현실 공간의 밝기가 방에 섞이지 않게,
+            // 방은 이 검은 환경 빛만 받는다. 그래서 창으로 들어오는 달빛만 방을 비춘다.
+            let darkLight = Entity()
+            let blackPixel = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                       space: CGColorSpaceCreateDeviceRGB(),
+                                       bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)?.makeImage()
+            if let blackPixel, let environment = try? await EnvironmentResource(equirectangular: blackPixel) {
+                darkLight.components.set(ImageBasedLightComponent(source: .single(environment)))
+            }
+            content.add(darkLight)
+
             // 상자 하나를 만들어 위치에 놓는 반복 작업을 함수로 묶음
             func addBox(width: Float, height: Float, depth: Float, position: SIMD3<Float>) {
                 let mesh = MeshResource.generateBox(width: width, height: height, depth: depth)
                 let box = ModelEntity(mesh: mesh, materials: [roomMaterial])
                 box.position = position
+                // 현실 빛 대신 위의 어두운 환경 조명을 받는다
+                box.components.set(ImageBasedLightReceiverComponent(imageBasedLight: darkLight))
                 content.add(box)
             }
 
