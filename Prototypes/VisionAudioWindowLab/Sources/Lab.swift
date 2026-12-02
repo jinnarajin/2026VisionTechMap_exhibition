@@ -36,7 +36,11 @@ import UIKit
     @Published var simulatorMonitorBoost = KaraokeService.defaultSimulatorBoost {
         didSet { service?.setSimulatorMonitorBoost(simulatorMonitorBoost) }
     }
+    #if os(visionOS) && !targetEnvironment(simulator)
+    @Published var spatialEchoComparison = true
+    #else
     @Published var spatialEchoComparison = false
+    #endif
     @Published var liveEcho = LiveEchoSettings() {
         didSet { service?.setLiveEcho(liveEcho) }
     }
