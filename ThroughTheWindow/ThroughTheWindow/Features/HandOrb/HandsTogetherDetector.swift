@@ -28,9 +28,7 @@ struct HandsTogetherDetector {
         var rightUp: Float?
         var distance: Float?
         var isHeld = false
-        #if DEBUG
-        var debugMidpoint: SIMD3<Float>?
-        #endif
+        var midpoint: SIMD3<Float>?
     }
 
     private var candidateSince: TimeInterval?
@@ -77,9 +75,7 @@ struct HandsTogetherDetector {
             isHeld = false
         }
         reading.distance = distance
-        #if DEBUG
-        if isHeld { reading.debugMidpoint = (left.center + right.center) / 2 }
-        #endif
+        if isHeld { reading.midpoint = (left.center + right.center) / 2 }
         reading.isHeld = isHeld
         return reading
     }

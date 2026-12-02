@@ -16,8 +16,6 @@ enum HandOrbSettings {
     static let estimatedPalmNormalAgreement: Float = 0.94
     static let wristFallbackDuration: TimeInterval = 0.12
     static let candidateTrackingGap: TimeInterval = 0.12
-    #if DEBUG
-    static let debugOrbSmoothingTime: TimeInterval = 0.10
-    #endif
+    static let orbSmoothingTime: TimeInterval = 0.10
     static let trackingLossGrace: Duration = .milliseconds(150)
 }
