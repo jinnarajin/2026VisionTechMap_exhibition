@@ -13,10 +13,12 @@ struct ThroughTheWindowApp: App {
     @State private var appModel = AppModel()
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: "Onboarding") {
             ContentView()
                 .environment(appModel)
         }
+        .defaultSize(width: 640, height: 360)
+        .windowResizability(.contentSize)
 
         ImmersiveSpace(id: appModel.immersiveSpaceID) {
             ImmersiveView()
