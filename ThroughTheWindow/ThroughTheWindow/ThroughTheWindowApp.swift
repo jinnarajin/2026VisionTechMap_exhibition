@@ -11,6 +11,7 @@ import SwiftUI
 struct ThroughTheWindowApp: App {
 
     static let onboardingWindowID = "Onboarding"
+    static let onboardingSize = CGSize(width: 1280, height: 720)
 
     @State private var appModel = AppModel()
 
@@ -19,7 +20,7 @@ struct ThroughTheWindowApp: App {
             ContentView()
                 .environment(appModel)
         }
-        .defaultSize(width: 640, height: 360)
+        .defaultSize(width: Self.onboardingSize.width, height: Self.onboardingSize.height)
         .windowResizability(.contentSize)
 
         ImmersiveSpace(id: appModel.immersiveSpaceID) {
