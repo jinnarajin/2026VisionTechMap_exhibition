@@ -102,7 +102,6 @@ struct ImmersiveView: View {
             }
             universeMaterial.faceCulling = .front
             let universeEntity = ModelEntity(mesh: universeMesh, materials: [universeMaterial])
-            universeEntity.scale = [-1, 1, 1]
             content.add(universeEntity)
             
             let universeStarSize: Float = 30
@@ -114,7 +113,6 @@ struct ImmersiveView: View {
             universeStarMaterial.faceCulling = .front
             universeStarMaterial.blending = .transparent(opacity: 1.0)
             let universeStarEntity = ModelEntity(mesh: universeStarMesh, materials: [universeStarMaterial])
-            universeStarEntity.scale = [-1, 1, 1]
             content.add(universeStarEntity)
             
             // 달
