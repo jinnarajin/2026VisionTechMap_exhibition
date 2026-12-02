@@ -1,8 +1,19 @@
 #if DEBUG
 import SwiftUI
 
+#if targetEnvironment(simulator)
+enum HandOrbPreview: String, CaseIterable {
+    case off = "끄기"
+    case listening = "듣는 중"
+    case completed = "완료"
+}
+#endif
+
 struct HandOrbDebugView: View {
     @Bindable var controller: HandOrbController
+    #if targetEnvironment(simulator)
+    @Binding var preview: HandOrbPreview
+    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -10,6 +21,13 @@ struct HandOrbDebugView: View {
                 .foregroundStyle(controller.isHeld ? Color.green : Color.white)
             #if targetEnvironment(simulator)
             Toggle("자세 유지 중 흉내", isOn: $controller.simulatedHold)
+                .disabled(preview != .off)
+            Picker("구 미리보기", selection: $preview) {
+                ForEach(HandOrbPreview.allCases, id: \.self) { state in
+                    Text(state.rawValue).tag(state)
+                }
+            }
+            .pickerStyle(.segmented)
             #else
             Text(statusText)
             Text("왼손 \(number(controller.leftScoreAvailable ? controller.reading.leftUp : nil)) · \(controller.leftDiagnostic)")

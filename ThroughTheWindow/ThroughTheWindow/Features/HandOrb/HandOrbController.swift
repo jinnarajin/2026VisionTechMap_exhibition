@@ -193,6 +193,7 @@ final class HandOrbController {
 
     /// 지금 목소리를 듣고 있는지. 완료된 뒤에는 자세를 유지해도 false다.
     var isListening: Bool { listening.isListening }
+    var isListeningComplete: Bool { listening.phase == .completed }
 
     var orbPosition: SIMD3<Float>? {
         // 구는 자세가 유지되는 동안 계속 보인다. 듣기가 완료돼도 사라지지 않는다.

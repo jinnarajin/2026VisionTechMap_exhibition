@@ -9,6 +9,7 @@ import Foundation
 import SwiftUI
 import RealityKit
 import RealityKitContent
+import UIKit
 
 struct ImmersiveView: View {
     @State private var handOrbController = HandOrbController()
@@ -16,13 +17,21 @@ struct ImmersiveView: View {
     @State private var orbUpdates: EventSubscription?
     @State private var curtainUpdates: EventSubscription?
     @Environment(AppModel.self) private var appModel
+    #if DEBUG && targetEnvironment(simulator)
+    @State private var orbPreview = HandOrbPreview.off
+    #endif
 
     var body: some View {
         RealityView { content in
             #if DEBUG
             // 자세 판정과 듣기 상태를 방 안에서 확인할 수 있도록 작은 패널을 둔다.
             let debugPanel = Entity()
-            debugPanel.components.set(ViewAttachmentComponent(rootView: HandOrbDebugView(controller: handOrbController)))
+            #if targetEnvironment(simulator)
+            let controls = HandOrbDebugView(controller: handOrbController, preview: $orbPreview)
+            #else
+            let controls = HandOrbDebugView(controller: handOrbController)
+            #endif
+            debugPanel.components.set(ViewAttachmentComponent(rootView: controls))
             debugPanel.position = [0, 1.25, -0.8]
             content.add(debugPanel)
             #endif
@@ -35,6 +44,13 @@ struct ImmersiveView: View {
             orbMaterial.emissiveColor = .init(color: .white)
             orbMaterial.emissiveIntensity = HandOrbSettings.orbEmissiveIntensity
             orbMaterial.blending = .transparent(opacity: .init(floatLiteral: 0.9))
+            let auroraTint = UIColor(red: 0.43, green: 0.26, blue: 0.91, alpha: 1)
+            var completedMaterial = orbMaterial
+            completedMaterial.baseColor = .init(tint: auroraTint)
+            completedMaterial.emissiveColor = .init(color: auroraTint)
+            completedMaterial.emissiveIntensity = HandOrbSettings.orbEmissiveIntensity * 0.5
+            completedMaterial.blending = .transparent(opacity: .init(floatLiteral: 0.45))
+
             let orb = ModelEntity(
                 mesh: .generateSphere(radius: HandOrbSettings.orbMaximumRadius),
                 materials: [orbMaterial]
@@ -59,11 +75,12 @@ struct ImmersiveView: View {
             var auroraPhase: Float = 0
             var response = HandOrbResponse()
             var isListening = false
-            @MainActor func applyResponse(_ intensity: Float) {
+            var showedCompletedOrb = false
+            @MainActor func applyResponse(_ intensity: Float, completed: Bool = false) {
                 // 4cm 메시의 부모를 스케일링해 구 본체와 두 색 레이어를 함께 움직인다.
                 orb.scale = .init(repeating: 0.75 + 0.25 * intensity)
                 orbMaterial.emissiveIntensity = HandOrbSettings.orbEmissiveIntensity * (0.5 + 0.5 * intensity)
-                orb.model?.materials = [orbMaterial]
+                orb.model?.materials = [completed ? completedMaterial : orbMaterial]
                 aurora?.components.set(OpacityComponent(opacity: 0.65 + 0.35 * intensity))
                 glow?.components.set(OpacityComponent(opacity: 0.55 + 0.45 * intensity))
             }
@@ -77,27 +94,42 @@ struct ImmersiveView: View {
                 controller.advanceListening(with: levelSource, now: ProcessInfo.processInfo.systemUptime)
                 // 마이크는 구가 보이는지가 아니라 듣는 중인지에 맞춰 켜고 끈다.
                 // 완료되면 구는 남고, 더 듣지 않는다.
-                if controller.isListening != isListening {
-                    isListening = controller.isListening
+                var shouldListen = controller.isListening
+                var target = controller.orbPosition
+                var completed = controller.isListeningComplete
+                #if DEBUG && targetEnvironment(simulator)
+                if orbPreview != .off {
+                    shouldListen = false
+                    target = [0, 1.05, -0.8]
+                    completed = orbPreview == .completed
+                }
+                #endif
+                if shouldListen != isListening {
+                    isListening = shouldListen
                     if isListening {
                         levelSource.start()
                     } else {
                         levelSource.stop()
                     }
                 }
-                guard let target = controller.orbPosition else {
+                guard let target else {
                     orb.isEnabled = false
                     return
                 }
                 if !orb.isEnabled {
                     orb.position = target
                     response = HandOrbResponse()
-                    applyResponse(0)
+                    applyResponse(0, completed: completed)
+                    showedCompletedOrb = completed
                     orb.isEnabled = true
-                    return
                 }
 
-                if let intensity = response.update(rms: levelSource.inputRMS, deltaTime: event.deltaTime) {
+                if completed != showedCompletedOrb {
+                    showedCompletedOrb = completed
+                    response = HandOrbResponse()
+                    applyResponse(0, completed: completed)
+                }
+                if !completed, let intensity = response.update(rms: levelSource.inputRMS, deltaTime: event.deltaTime) {
                     applyResponse(intensity)
                 }
 
