@@ -154,6 +154,7 @@
     .body p { font-size: 17px; font-weight: 400; line-height: 1.6; }
     .body .meta { font-size: 14px; }
     .hero { aspect-ratio: 375 / 352; }
+    .fill.m, .hero.m { background-image: var(--artm); }   /* 모바일용 사진(imgM)이 있으면 그것으로 */
   }
 </style>
 </head>
@@ -186,6 +187,9 @@ const paint = (el, p) => {
   el.classList.toggle('photo', !!p.img);
   el.classList.toggle('two', !!p.img2);
   el.classList.toggle('fit', !!p.bg);
+  el.classList.toggle('m', !!p.imgM);
+  el.style.setProperty('--artm', p.imgM ? `url("${encodeURI(p.imgM)}")` : 'none');
+  el.style.backgroundPosition = p.pos || '';
   el.style.setProperty('--bg', p.bg || 'none');
   el.style.setProperty('--bg2', p.bg2 || 'none');
   el.style.setProperty('--art2', p.img2 ? `url("${encodeURI(p.img2)}")` : 'none');

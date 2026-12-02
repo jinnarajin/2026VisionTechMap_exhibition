@@ -24,13 +24,17 @@ const SUPABASE_KEY = 'sb_publishable_cpG6ASsoYKMpSlnpGfezCg_DkSv4UNW'; // 공개
 // cells: 예약 한 건이 차지하는 5분 칸 수 (supabase 의 teams.minutes = cells × 5 와 맞춥니다). takes: 화면에 보여 주는 체험 시간.
 // c: 패널 바탕색, art: 그 위에 올리는 도형(SVG, 100×100 좌표).
 // bg: 사진을 자르지 않고 전체를 보여 줄 때 남는 자리를 채우는 색 (bg2 는 img2 용). 없으면 사진이 자리를 꽉 채웁니다.
+// imgM: 모바일 화면에서 대신 쓰는 사진 (세로로 긴 사진).
+// pos: 사진이 잘릴 때 어느 쪽을 보여 줄지 (예: 'left'). 없으면 가운데.
 // 사진이 생기면 img: 'img/파일이름.jpg' 를 추가하세요. img 가 있으면 도형 대신 사진을 꽉 채워 보여줍니다.
 const PROJECTS = [
-  { id: 'window', name: 'Through the Window', tag: '창문 너머의 풍경으로 쉬어가는 시간',
+  { id: 'window', img: 'img/window.webp', imgM: 'img/window-m.webp', pos: 'right', name: 'Would You?', tag: '마음속 이야기를 우주에 들려주세요.',
     team: ['빅토리아', '엘레나', '클레어'], vp: true, cells: 2, takes: '약 10분', c: '#2456C8',
     art: '<path d="M24 96V40a26 26 0 0 1 52 0v56z" fill="#FFD9A0"/><path d="M50 14v82M24 56h52" stroke="#2456C8" stroke-width="2.5"/>',
-    desc: ['이머시브 스페이스에서 창문과 인터랙션하며 스트레스를 해소하고 명상하는 경험입니다.'] },
-  { id: 'yacht', img: 'img/yacht.webp', name: 'Yacht Dice', tag: 'TabletopKit으로 만든 Vision Pro 요트다이스',
+    desc: ['‘Would You?’는 “네 이야기를 들려줄래?”라는 초대이자, 한국어로 소리 내면 ‘우주’를 떠올리게 하는 이름이다. 사용자는 우주 한가운데 놓인 작은 공간에서 마음속 고민을 털어놓는다. 세로 창은 내면에서 넓은 우주로 시선을 이어준다.',
+           '어떤 이야기가 놓일지 알 수 없지만, 이곳은 답을 서두르거나 옳고 그름을 판단하지 않는다. 개인의 이야기는 작은 빛의 흔적으로 창 너머에 남고, 여러 사람의 흔적은 하나의 우주를 이룬다. 각자의 말은 저마다의 모습으로 머물고, 그저 꺼내놓는 것만으로도 마음을 잠시 내려놓을 자리가 생긴다.',
+           '‘Would You?’는 묻는다. 마음속에만 두었던 이야기를, 이 넓은 우주에 들려줄 수 있겠느냐고'] },
+  { id: 'yacht', img: 'img/yacht.webp', pos: 'right', name: 'Yacht Dice', tag: 'TabletopKit으로 만든 Vision Pro 요트다이스',
     team: ['으노', '카린', '헨젤'], vp: true, cells: 2, takes: '약 10분', c: '#0E6B4A',
     art: '<g transform="rotate(-12 50 50)"><rect x="16" y="16" width="68" height="68" rx="13" fill="#fff"/><g fill="#0E6B4A"><circle cx="33" cy="33" r="6.5"/><circle cx="67" cy="33" r="6.5"/><circle cx="50" cy="50" r="6.5"/><circle cx="33" cy="67" r="6.5"/><circle cx="67" cy="67" r="6.5"/></g></g>',
     desc: ['TabletopKit을 사용한 Vision Pro용 요트다이스 게임입니다. 가상의 테이블과 점수판을 설치하고 주사위 5개를 불러옵니다.',
