@@ -19,6 +19,8 @@ struct ImmersiveView: View {
 
     var body: some View {
         RealityView { content in
+            let textures = await appModel.roomTextures()
+            var roomAssembled = false
             #if DEBUG
             // 자세 판정과 듣기 상태를 방 안에서 확인할 수 있도록 작은 패널을 둔다.
             let debugPanel = Entity()
@@ -73,6 +75,9 @@ struct ImmersiveView: View {
             let controller = handOrbController
             let levelSource = orbLevelSource
             orbUpdates = content.subscribe(to: SceneEvents.Update.self) { event in
+                if roomAssembled && !appModel.isRoomReady {
+                    appModel.isRoomReady = true
+                }
                 // 구를 그리기 전에 자세와 새 측정값으로 듣기 상태를 먼저 진행한다.
                 controller.advanceListening(with: levelSource, now: ProcessInfo.processInfo.systemUptime)
                 // 마이크는 구가 보이는지가 아니라 듣는 중인지에 맞춰 켜고 끈다.
@@ -172,7 +177,7 @@ struct ImmersiveView: View {
             let universeSize: Float = 68
             let universeMesh = MeshResource.generateSphere(radius: universeSize)
             var universeMaterial = UnlitMaterial(color: .black)
-            if let universeTexture = try? await TextureResource(named: "DeepStarGalaxy") {
+            if let universeTexture = textures["DeepStarGalaxy"] {
                 universeMaterial = UnlitMaterial(texture: universeTexture)
             }
             universeMaterial.faceCulling = .front
@@ -182,7 +187,7 @@ struct ImmersiveView: View {
             let universeStarSize: Float = 30
             let universeStarMesh = MeshResource.generateSphere(radius: universeStarSize)
             var universeStarMaterial = UnlitMaterial()
-            if let universeStarTexture = try? await TextureResource(named: "DeepStarForeground") {
+            if let universeStarTexture = textures["DeepStarForeground"] {
                 universeStarMaterial = UnlitMaterial(texture: universeStarTexture)
             }
             universeStarMaterial.faceCulling = .front
@@ -195,7 +200,7 @@ struct ImmersiveView: View {
                 // 달
                 let moonMesh = MeshResource.generateSphere(radius: 5)
                 var moonMaterial = UnlitMaterial(color: .white)
-                if let moonTexture = try? await TextureResource(named: "lroc_color_2k") {
+                if let moonTexture = textures["lroc_color_2k"] {
                     moonMaterial = UnlitMaterial(texture: moonTexture)
                 }
                 let moonEntity = ModelEntity(mesh: moonMesh, materials: [moonMaterial])
@@ -209,7 +214,7 @@ struct ImmersiveView: View {
                     ("SouthernRingGlow", 32, -17)
                 ]
                 for layer in nebulaLayers {
-                    guard let texture = try? await TextureResource(named: layer.name) else { continue }
+                    guard let texture = textures[layer.name] else { continue }
                     var material = UnlitMaterial(texture: texture)
                     material.blending = .transparent(opacity: 1.0)  // 투명한 부분이 비치게
                     // 이미지 비율(2048×1907)에 맞춰 높이를 정한다
@@ -310,6 +315,7 @@ struct ImmersiveView: View {
                     root.addChild(curtain)                                          // ⑤ 그 커튼의 천 계산 루트 안에 넣는다
                 }
             }
+            roomAssembled = true
         }
         .task { await handOrbController.run() }
         .onDisappear {

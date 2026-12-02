@@ -30,6 +30,7 @@ struct ThroughTheWindowApp: App {
                     appModel.immersiveSpaceState = .open
                 }
                 .onDisappear {
+                    appModel.isRoomReady = false
                     appModel.immersiveSpaceState = .closed
                 }
         }

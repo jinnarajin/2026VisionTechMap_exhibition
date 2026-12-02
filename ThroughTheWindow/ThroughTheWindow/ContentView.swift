@@ -1,12 +1,15 @@
 import SwiftUI
 
 struct ContentView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppModel.self) private var appModel
     @Environment(\.openImmersiveSpace) private var openImmersiveSpace
     @Environment(\.dismissWindow) private var dismissWindow
 
     @State private var step = 0
     @State private var showsOpeningError = false
+    @State private var didOpenRoom = false
+    @State private var contentOpacity = 1.0
 
     private let guides = [
         Guide(title: "두 손을 앞으로 모아보세요", message: "여러분의 이야기를 담을 별이 생성됩니다.", image: "onboardingHands", imageTop: 135),
@@ -25,6 +28,17 @@ struct ContentView: View {
         }
         .foregroundStyle(.white)
         .frame(width: ThroughTheWindowApp.onboardingSize.width, height: ThroughTheWindowApp.onboardingSize.height)
+        .opacity(contentOpacity)
+        .task { _ = await appModel.roomTextures() }
+        .task(id: didOpenRoom && appModel.isRoomReady) {
+            guard didOpenRoom && appModel.isRoomReady else { return }
+            if !reduceMotion {
+                withAnimation(.easeOut(duration: 0.3)) { contentOpacity = 0 }
+                do { try await Task.sleep(for: .milliseconds(300)) }
+                catch { contentOpacity = 1; return }
+            }
+            dismissWindow(id: ThroughTheWindowApp.onboardingWindowID)
+        }
         .alert("체험을 열 수 없어요", isPresented: $showsOpeningError) {
             Button("확인", role: .cancel) {}
         } message: {
@@ -100,7 +114,7 @@ struct ContentView: View {
                 }
                 .buttonStyle(PillStyle(primary: true, width: step == guides.count ? 220 : 200))
             }
-            .disabled(appModel.immersiveSpaceState == .inTransition)
+            .disabled(appModel.immersiveSpaceState != .closed)
             .padding(.top, 582)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -111,9 +125,10 @@ struct ContentView: View {
         guard appModel.immersiveSpaceState == .closed else { return }
         appModel.immersiveSpaceState = .inTransition
 
+        _ = await appModel.roomTextures()
         switch await openImmersiveSpace(id: appModel.immersiveSpaceID) {
         case .opened:
-            dismissWindow(id: ThroughTheWindowApp.onboardingWindowID)
+            didOpenRoom = true
         case .userCancelled:
             appModel.immersiveSpaceState = .closed
         case .error:
