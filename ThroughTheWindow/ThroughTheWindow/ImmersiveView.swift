@@ -12,7 +12,7 @@ import RealityKitContent
 
 struct ImmersiveView: View {
     @State private var handOrbController = HandOrbController()
-    @State private var orbLevelSource: any HandOrbLevelSource = HandOrbMicrophone()
+    @State private var orbLevelSource: any HandOrbLevelSource = HandOrbVoiceEcho()
     @State private var orbUpdates: EventSubscription?
     @Environment(AppModel.self) private var appModel
 
@@ -211,7 +211,7 @@ struct ImmersiveView: View {
         .onDisappear {
             orbUpdates?.cancel()
             orbUpdates = nil
-            orbLevelSource.stop()
+            orbLevelSource.shutdown()
             handOrbController.stop()
         }
     }
