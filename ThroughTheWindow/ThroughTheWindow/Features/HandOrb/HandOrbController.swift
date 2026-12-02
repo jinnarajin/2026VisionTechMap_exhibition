@@ -87,8 +87,8 @@ final class HandOrbController {
         #if targetEnvironment(simulator)
         return [0, 1.05, -0.8]
         #else
-        // 두 손바닥의 중점보다 24cm 위에 판정 표시를 띄운다.
-        return reading.debugMidpoint.map { $0 + SIMD3<Float>(0, 0.24, 0) }
+        // 두 손바닥의 중점보다 19cm 위에 판정 표시를 띄운다.
+        return reading.debugMidpoint.map { $0 + SIMD3<Float>(0, 0.19, 0) }
         #endif
     }
     #endif
