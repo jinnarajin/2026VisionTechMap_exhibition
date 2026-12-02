@@ -16,6 +16,15 @@ struct HandOrbDebugView: View {
             Text("오른손 \(number(controller.rightScoreAvailable ? controller.reading.rightUp : nil)) · \(controller.rightDiagnostic)")
             Text("손 사이 거리 \(number(controller.reading.distance)) m")
             #endif
+            Divider()
+            // 발화와 발화 뒤 무음이 어떻게 판정되는지 보여 준다.
+            Text(controller.listeningState)
+                .foregroundStyle(controller.listeningCompleted ? Color.yellow : Color.white)
+            Text(controller.listeningDetail)
+                .foregroundStyle(.secondary)
+            // 기준은 주변 소리와 내 목소리 크기에 맞춰 움직인다.
+            Text(controller.listeningLevels)
+                .foregroundStyle(.secondary)
         }
         .font(.callout.monospacedDigit())
         .padding(16)

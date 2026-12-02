@@ -18,8 +18,8 @@ struct ImmersiveView: View {
 
     var body: some View {
         RealityView { content in
-            #if DEBUG && targetEnvironment(simulator)
-            // 자세 판정 수치를 방 안에서 확인할 수 있도록 작은 패널을 둔다.
+            #if DEBUG
+            // 자세 판정과 듣기 상태를 방 안에서 확인할 수 있도록 작은 패널을 둔다.
             let debugPanel = Entity()
             debugPanel.components.set(ViewAttachmentComponent(rootView: HandOrbDebugView(controller: handOrbController)))
             debugPanel.position = [0, 1.25, -0.8]
@@ -71,6 +71,8 @@ struct ImmersiveView: View {
             let controller = handOrbController
             let levelSource = orbLevelSource
             orbUpdates = content.subscribe(to: SceneEvents.Update.self) { event in
+                // 구를 그리기 전에 자세와 새 측정값으로 듣기 상태를 먼저 진행한다.
+                controller.advanceListening(with: levelSource, now: ProcessInfo.processInfo.systemUptime)
                 guard let target = controller.orbPosition else {
                     if orb.isEnabled {
                         orb.isEnabled = false
