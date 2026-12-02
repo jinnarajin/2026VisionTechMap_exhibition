@@ -3,9 +3,17 @@ import AVFoundation
 import OSLog
 import Synchronization
 
+nonisolated enum HandOrbInputStatus {
+    case stopped, starting, receiving, noInput, denied, failed
+}
+
 @MainActor
 protocol HandOrbLevelSource {
+    /// 구의 시각 반응용. 버퍼가 잠깐 비어도 값을 유지한다.
     var inputRMS: Float { get }
+    /// 발화 판정용. 실제 버퍼에서 나온 측정이 있을 때만 count가 올라간다.
+    var measurement: (count: Int, rms: Float) { get }
+    var inputStatus: HandOrbInputStatus { get }
     func start()
     func stop()
 }
@@ -13,19 +21,24 @@ protocol HandOrbLevelSource {
 @MainActor
 final class HandOrbMicrophone: HandOrbLevelSource {
     private let logger = Logger(subsystem: "ThroughTheWindow", category: "HandOrbMicrophone")
-    private var measurement: Task<Void, Never>?
+    private var task: Task<Void, Never>?
     private var engine: AVAudioEngine?
     private var sessionIsActive = false
     private(set) var inputRMS: Float = 0
+    // count는 세션이 바뀌어도 줄지 않는다. 읽는 쪽이 새 측정인지 구분하는 데 쓴다.
+    private(set) var measurement: (count: Int, rms: Float) = (0, 0)
+    private(set) var inputStatus = HandOrbInputStatus.stopped
 
     func start() {
-        guard measurement == nil else { return }
+        guard task == nil else { return }
         inputRMS = 0
-        measurement = Task { [weak self] in
+        inputStatus = .starting
+        task = Task { [weak self] in
             let allowed = await AVAudioApplication.requestRecordPermission()
             guard !Task.isCancelled, let self else { return }
             guard allowed else {
                 self.logger.debug("마이크 권한 거부")
+                self.inputStatus = .denied
                 return
             }
 
@@ -41,16 +54,22 @@ final class HandOrbMicrophone: HandOrbLevelSource {
                     guard self.engine?.isRunning == true else {
                         self.logger.debug("마이크 입력 엔진 중지")
                         self.closeInput()
+                        self.inputStatus = .failed
                         return
                     }
                     let level = peaks.take()
                     if let level {
                         emptyWindows = 0
                         self.inputRMS = level
+                        self.measurement = (self.measurement.count + 1, level)
+                        self.inputStatus = .receiving
                     } else {
                         // 버퍼 전달이 한두 구간 늦어져도 구가 순간적으로 줄지 않게 한다.
                         emptyWindows += 1
-                        if emptyWindows >= 3 { self.inputRMS = 0 }
+                        if emptyWindows >= 3 {
+                            self.inputRMS = 0
+                            self.inputStatus = .noInput
+                        }
                     }
                     #if DEBUG
                     if let level { debugPeak = max(debugPeak ?? 0, level) }
@@ -71,14 +90,15 @@ final class HandOrbMicrophone: HandOrbLevelSource {
             } catch {
                 self.logger.debug("마이크 시작 실패: \(error.localizedDescription, privacy: .public)")
                 self.closeInput()
+                self.inputStatus = .failed
             }
         }
     }
 
     func stop() {
-        guard let measurement else { return }
-        measurement.cancel()
-        self.measurement = nil
+        guard let task else { return }
+        task.cancel()
+        self.task = nil
         closeInput()
     }
 
@@ -114,6 +134,7 @@ final class HandOrbMicrophone: HandOrbLevelSource {
 
     private func closeInput() {
         inputRMS = 0
+        inputStatus = .stopped
         if let engine {
             engine.inputNode.removeTap(onBus: 0)
             engine.stop()

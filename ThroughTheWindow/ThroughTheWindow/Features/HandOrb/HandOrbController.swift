@@ -11,6 +11,10 @@ final class HandOrbController {
     @ObservationIgnored private var orbMidpoint: SIMD3<Float>?
     @ObservationIgnored private var trackingLossTask: Task<Void, Never>?
     private var lastDebugUpdate: TimeInterval = -.infinity
+    @ObservationIgnored private var listening = HandOrbListening()
+    @ObservationIgnored private var lastMeasurementCount = 0
+    /// 듣기 시작·취소·완료를 받는 연결 지점. 정식 듣기(#39)가 여기에 붙는다.
+    @ObservationIgnored var onListeningEvent: ((HandOrbListening.Event) -> Void)?
 
     #if DEBUG
     private(set) var leftDiagnostic = "대기 중"
@@ -74,6 +78,111 @@ final class HandOrbController {
     var simulatedHold = false
     #endif
 
+    #if DEBUG
+    // 패널에 보여 줄 듣기 상태. 초당 10회까지만 갱신한다.
+    private(set) var listeningState = "듣기 대기"
+    private(set) var listeningDetail = ""
+    private(set) var listeningLevels = ""
+    private(set) var listeningCompleted = false
+    @ObservationIgnored private var lastListeningDebugUpdate: TimeInterval = -.infinity
+    @ObservationIgnored private var lastListeningLog: TimeInterval = -.infinity
+    // 1초 동안 들어온 측정의 최대·최소. 실기에서 기준값을 맞출 때 콘솔로 읽는다.
+    @ObservationIgnored private var logPeak: Float = 0
+    @ObservationIgnored private var logLow: Float = .infinity
+
+    private func logListeningLevels(input: HandOrbInputStatus, now: TimeInterval) {
+        guard listening.isListening else {
+            lastListeningLog = -.infinity
+            return
+        }
+        if lastListeningLog == -.infinity { lastListeningLog = now }
+        guard now - lastListeningLog >= 1 else { return }
+        lastListeningLog = now
+        func text(_ value: Float?) -> String { value.map { String(format: "%.4f", $0) } ?? "—" }
+        let phase = listening.phase == .heardSpeech ? "발화 후" : "발화 전"
+        print("[HandOrb] 값 · \(phase) · 최대 \(text(logPeak)) 최소 \(text(logLow.isFinite ? logLow : nil)) · 기준 \(text(listening.threshold)) · 주변 \(text(listening.noiseFloor)) · 내 목소리 \(text(listening.voiceLevel)) · 무음 \(String(format: "%.1f", listening.silence))s · 입력 \(input)")
+        logPeak = 0
+        logLow = .infinity
+    }
+
+    private func updateListeningDebug(input: HandOrbInputStatus, now: TimeInterval, force: Bool) {
+        guard force || now - lastListeningDebugUpdate >= 0.1 else { return }
+        lastListeningDebugUpdate = now
+        let inputProblem: String? = switch input {
+        case .denied: "마이크 권한 거부"
+        case .failed: "마이크 시작 실패"
+        case .noInput: "마이크 입력 없음"
+        case .starting, .stopped: "마이크 준비 중"
+        case .receiving: nil
+        }
+        let state: String
+        switch listening.phase {
+        case .idle:
+            state = "듣기 대기"
+        case .waitingForSpeech:
+            state = inputProblem ?? "첫 발화 대기"
+        case .heardSpeech:
+            if let inputProblem {
+                state = "\(inputProblem) · 무음 계산 멈춤"
+            } else if listening.silence == 0 {
+                state = "발화 중"
+            } else {
+                let seconds = listening.silence.formatted(.number.precision(.fractionLength(1)))
+                state = "무음 \(seconds) / \(Int(HandOrbSettings.silenceDuration)).0초"
+            }
+        case .completed:
+            state = "완료 · 구 유지 · 손을 풀었다 모으면 다시 시작"
+        }
+        func text(_ value: Float?) -> String {
+            value?.formatted(.number.precision(.fractionLength(3))) ?? "—"
+        }
+        let reports = min(listening.voicedReports, HandOrbSettings.speechReportsRequired)
+        let detail = "RMS \(text(listening.lastRMS)) / 기준 \(text(listening.threshold)) · 발화 \(reports)/\(HandOrbSettings.speechReportsRequired)"
+        let levels = "주변 \(text(listening.noiseFloor)) · 내 목소리 \(text(listening.voiceLevel))"
+        if listeningLevels != levels { listeningLevels = levels }
+        // 값이 그대로면 화면을 다시 그리지 않는다.
+        if listeningState != state { listeningState = state }
+        if listeningDetail != detail { listeningDetail = detail }
+        let completed = listening.phase == .completed
+        if listeningCompleted != completed { listeningCompleted = completed }
+    }
+    #endif
+
+    /// 렌더링 프레임마다 호출한다. 자세 신호와 새 측정값을 듣기 상태에 전달한다.
+    func advanceListening(with source: any HandOrbLevelSource, now: TimeInterval) {
+        var event = listening.setPose(held: isHeld)
+        if event == .started {
+            // 이전 세션의 마지막 측정을 새 세션의 입력으로 쓰지 않는다.
+            lastMeasurementCount = source.measurement.count
+        }
+        if listening.isListening {
+            let measurement = source.measurement
+            if measurement.count != lastMeasurementCount {
+                lastMeasurementCount = measurement.count
+                event = listening.observe(rms: measurement.rms, now: now) ?? event
+                #if DEBUG
+                logPeak = max(logPeak, measurement.rms)
+                logLow = min(logLow, measurement.rms)
+                #endif
+            }
+        }
+        if let event {
+            #if DEBUG
+            let name = switch event {
+            case .started: "시작 · 첫 발화 대기"
+            case .cancelled: "취소 · 자세 풀림"
+            case .completed: "완료 · 발화 뒤 무음 \(Int(HandOrbSettings.silenceDuration))초"
+            }
+            print("[HandOrb] 듣기 \(name) · \(String(format: "%.2f", now))s · 기준 \(listening.threshold) · 주변 \(listening.noiseFloor ?? 0) · 내 목소리 \(listening.voiceLevel ?? 0)")
+            #endif
+            onListeningEvent?(event)
+        }
+        #if DEBUG
+        updateListeningDebug(input: source.inputStatus, now: now, force: event != nil)
+        logListeningLevels(input: source.inputStatus, now: now)
+        #endif
+    }
+
     var isHeld: Bool {
         #if targetEnvironment(simulator) && DEBUG
         simulatedHold
@@ -82,7 +191,11 @@ final class HandOrbController {
         #endif
     }
 
+    /// 지금 목소리를 듣고 있는지. 완료된 뒤에는 자세를 유지해도 false다.
+    var isListening: Bool { listening.isListening }
+
     var orbPosition: SIMD3<Float>? {
+        // 구는 자세가 유지되는 동안 계속 보인다. 듣기가 완료돼도 사라지지 않는다.
         guard isHeld else { return nil }
         #if targetEnvironment(simulator) && DEBUG
         return [0, 1.05, -0.8]
@@ -204,6 +317,7 @@ final class HandOrbController {
         reading = .init()
         orbMidpoint = nil
         status = nil
+        listening = HandOrbListening()
         #if DEBUG
         trackingSummary = TrackingSummary()
         leftDiagnostic = "대기 중"
@@ -212,6 +326,13 @@ final class HandOrbController {
         rightScoreAvailable = false
         #endif
         lastDebugUpdate = -.infinity
+        #if DEBUG
+        listeningState = "듣기 대기"
+        listeningDetail = ""
+        listeningLevels = ""
+        listeningCompleted = false
+        lastListeningDebugUpdate = -.infinity
+        #endif
         #if targetEnvironment(simulator) && DEBUG
         simulatedHold = false
         #endif
