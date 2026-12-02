@@ -1,6 +1,6 @@
 import Foundation
 
-enum HandOrbSettings {
+nonisolated enum HandOrbSettings {
     // 실기에서 물을 받는 자세로 맞출 초기값. 시간 단위는 초.
     // 1은 정면으로 위, 0은 옆. 시작 후에는 조금 더 기울어도 유지한다.
     static let enterUpScore: Float = 0.65
@@ -22,4 +22,27 @@ enum HandOrbSettings {
     static let orbEmissiveIntensity: Float = 2.0
     static let orbSmoothingTime: TimeInterval = 0.10
     static let trackingLossGrace: Duration = .milliseconds(150)
+    // 발화 판정. 아래 값은 모두 실기에서 Debug 패널을 보며 맞출 초기값이다.
+    // 프로토타입(VisionAudioWindowLab)은 고정 기준 0.02를 썼지만, 전시장에서는 다른 사람의
+    // 말소리가 계속 들어와 무음이 오지 않을 수 있어 주변 소리와 착용자 목소리에 맞춰 움직인다.
+    // 아주 조용한 곳에서도 이 값보다 작은 소리는 말소리로 보지 않는다.
+    static let speechMinimumRMS: Float = 0.008
+    // 주변 소리보다 이 배수 이상 커야 말소리로 본다(3배는 약 +10 dB).
+    static let speechAboveNoiseRatio: Float = 3
+    // 발화가 확인된 뒤에는 착용자 목소리 크기의 이 비율보다 작은 소리를 무음으로 센다.
+    // 옆 사람 목소리 때문에 끝나지 않으면 올리고, 작게 말할 때 끊기면 내린다.
+    // 실기 측정(2026-12-03): 조용할 때 0.002~0.004, 착용자 0.05~0.3, 주변 사람 0.02~0.04.
+    static let ownVoiceRatio: Float = 0.5
+    // 착용자 목소리 크기는 세션 중 가장 컸던 값의 이 비율 아래로 내려가지 않는다.
+    static let ownVoiceFloorRatio: Float = 0.5
+    // 발화 전에는 이 시간 안에 이어진 측정만 발화 횟수로 센다. 단위는 초.
+    static let speechReportsWindow: TimeInterval = 1
+    // 주변 소리가 커질 때 기준이 따라 올라가는 데 걸리는 시간. 단위는 초.
+    static let noiseRiseTime: TimeInterval = 2
+    // 기준 이상인 측정이 이만큼 쌓이면 발화가 있었다고 본다(15Hz 보고 기준 약 0.2초).
+    static let speechReportsRequired = 3
+    // 발화 뒤 이 시간만큼 연속으로 조용하면 듣기를 완료한다. 단위는 초.
+    static let silenceDuration: TimeInterval = 2
+    // 유효한 측정 사이가 이보다 벌어지면 입력이 끊긴 것으로 보고 무음 시간에 더하지 않는다.
+    static let measurementMaximumGap: TimeInterval = 0.5
 }
