@@ -10,9 +10,50 @@ import RealityKit
 import RealityKitContent
 
 struct ImmersiveView: View {
+    @State private var handOrbController = HandOrbController()
+    @State private var orbUpdates: EventSubscription?
 
     var body: some View {
         RealityView { content in
+            #if DEBUG && targetEnvironment(simulator)
+            // 자세 판정 수치를 방 안에서 확인할 수 있도록 작은 패널을 둔다.
+            let debugPanel = Entity()
+            debugPanel.components.set(ViewAttachmentComponent(rootView: HandOrbDebugView(controller: handOrbController)))
+            debugPanel.position = [0, 1.25, -0.8]
+            content.add(debugPanel)
+            #endif
+
+            // 두 손의 자세를 인식하면 표시하는 흰 구.
+            let orb = ModelEntity(
+                mesh: .generateSphere(radius: 0.037),
+                materials: [UnlitMaterial(color: .white)]
+            )
+            // 흰 구가 기존 월광에 그림자를 만들지 않도록 한다.
+            orb.components.set(DynamicLightShadowComponent(castsShadow: false))
+            orb.name = "HandOrb"
+            orb.isEnabled = false
+            content.add(orb)
+            let controller = handOrbController
+            orbUpdates = content.subscribe(to: SceneEvents.Update.self) { event in
+                guard let target = controller.orbPosition else {
+                    orb.isEnabled = false
+                    return
+                }
+                if !orb.isEnabled {
+                    orb.position = target
+                    orb.isEnabled = true
+                    return
+                }
+
+                // 손 추적 목표 사이를 렌더링 프레임마다 부드럽게 따라간다.
+                let offset = target - orb.position
+                let distance = simd_length(offset)
+                let deadZone: Float = 0.008
+                guard distance > deadZone else { return }
+                let blend = Float(1 - exp(-event.deltaTime / HandOrbSettings.orbSmoothingTime))
+                orb.position += offset * ((1 - deadZone / distance) * blend)
+            }
+
             // 방 크기 (미터)
             let roomWidth: Float = 3      // 좌우 (X)
             let roomDepth: Float = 3      // 앞뒤 (Z)
@@ -73,6 +114,12 @@ struct ImmersiveView: View {
             content.add(moonLight)
 
             
+        }
+        .task { await handOrbController.run() }
+        .onDisappear {
+            orbUpdates?.cancel()
+            orbUpdates = nil
+            handOrbController.stop()
         }
     }
 }
