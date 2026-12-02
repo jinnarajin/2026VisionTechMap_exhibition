@@ -21,6 +21,10 @@ protocol HandOrbLevelSource {
     func shutdown()
     /// 첫 반사음이 들릴 위치. 듣는 사람 머리 기준 좌표(미터, -Z가 정면).
     func setEchoPosition(_ position: SIMD3<Float>)
+    #if DEBUG
+    /// 최근 1초의 입력·출력 상태 요약. Debug 패널과 콘솔에서만 쓴다.
+    var audioDiagnostic: String { get }
+    #endif
 }
 
 /// 마이크 입력을 재면서, 그 목소리를 공간 잔향으로 되돌려 주는 오디오 엔진.
@@ -46,6 +50,39 @@ final class HandOrbVoiceEcho: HandOrbLevelSource {
     // count는 세션이 바뀌어도 줄지 않는다. 읽는 쪽이 새 측정인지 구분하는 데 쓴다.
     private(set) var measurement: (count: Int, rms: Float) = (0, 0)
     private(set) var inputStatus = HandOrbInputStatus.stopped
+
+    #if DEBUG
+    private(set) var audioDiagnostic = "오디오 대기"
+    private let outputPeaks = OrbInputPeaks()
+    private var openedAt: TimeInterval?
+    private var firstBufferDelay: TimeInterval?
+    private var recoveryTotal = 0
+    private var secondInputPeak: Float = 0
+    private var windowsInSecond = 0
+
+    /// 1초마다 입력 버퍼 수, 입력·출력 최대 크기, 엔진 상태를 요약해 남긴다.
+    private func reportSecond(level: Float?) {
+        if let level {
+            secondInputPeak = max(secondInputPeak, level)
+            if firstBufferDelay == nil, let openedAt {
+                firstBufferDelay = ProcessInfo.processInfo.systemUptime - openedAt
+                note(String(format: "첫 입력 버퍼 도착 · 엔진 시작 후 %.2f초", firstBufferDelay ?? 0))
+            }
+        }
+        windowsInSecond += 1
+        guard windowsInSecond >= 15 else { return }
+        windowsInSecond = 0
+        let buffers = peaks.takeCount()
+        let output = outputPeaks.take()
+        _ = outputPeaks.takeCount()
+        let running = engine?.isRunning == true
+        let first = firstBufferDelay.map { String(format: "%.2f초", $0) } ?? "아직 없음"
+        let outputText = output.map { String(format: "%.4f", $0) } ?? "없음"
+        audioDiagnostic = "엔진 \(running ? "실행" : "정지") · 입력 \(buffers)개/초 · 울림 출력 \(outputText) · 복구 \(recoveryTotal)회"
+        note(String(format: "1초 요약 · 엔진 \(running ? "실행" : "정지") · 입력 버퍼 \(buffers)개 · 입력 최대 %.4f · 울림 출력 최대 \(outputText) · 첫 버퍼 \(first) · 복구 \(recoveryTotal)회", secondInputPeak))
+        secondInputPeak = 0
+    }
+    #endif
 
     func start() {
         guard task == nil else { return }
@@ -88,11 +125,18 @@ final class HandOrbVoiceEcho: HandOrbLevelSource {
                             return
                         }
                         self.note("오디오 엔진 \(stopped ? "정지" : "버퍼 없음") · 복구 \(recoveries)회째")
+                        #if DEBUG
+                        self.recoveryTotal += 1
+                        #endif
                         try self.recoverEngine()
                         emptyWindows = 0
                         continue
                     }
-                    if let level = self.peaks.take() {
+                    let level = self.peaks.take()
+                    #if DEBUG
+                    self.reportSecond(level: level)
+                    #endif
+                    if let level {
                         emptyWindows = 0
                         self.inputRMS = level
                         self.measurement = (self.measurement.count + 1, level)
@@ -247,6 +291,20 @@ final class HandOrbVoiceEcho: HandOrbLevelSource {
             peaks.offer(rms)
         }
         inputMixer.installTap(onBus: 0, bufferSize: 1024, format: mono, block: measure)
+        #if DEBUG
+        // 스피커로 실제 나가는 울림의 크기를 잰다. 울림이 나는지 숫자로 확인하기 위한 것이다.
+        let outputPeaks = outputPeaks
+        let measureOutput: @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void = { buffer, _ in
+            guard buffer.frameLength > 0, let samples = buffer.floatChannelData?[0] else { return }
+            var rms: Float = 0
+            vDSP_rmsqv(samples, vDSP_Stride(buffer.stride), &rms, vDSP_Length(buffer.frameLength))
+            outputPeaks.offer(rms)
+        }
+        engine.mainMixerNode.installTap(onBus: 0, bufferSize: 1024, format: nil, block: measureOutput)
+        openedAt = ProcessInfo.processInfo.systemUptime
+        firstBufferDelay = nil
+        _ = peaks.takeCount()
+        #endif
 
         self.engine = engine
         self.inputMixer = inputMixer
@@ -278,6 +336,10 @@ final class HandOrbVoiceEcho: HandOrbLevelSource {
         inputRMS = 0
         if let engine {
             inputMixer?.removeTap(onBus: 0)
+            #if DEBUG
+            engine.mainMixerNode.removeTap(onBus: 0)
+            audioDiagnostic = "오디오 꺼짐"
+            #endif
             engine.stop()
             self.engine = nil
             inputMixer = nil
@@ -311,9 +373,14 @@ final class HandOrbVoiceEcho: HandOrbLevelSource {
 
 private nonisolated final class OrbInputPeaks: Sendable {
     private let maximum = Atomic<UInt32>(0)
+    private let count = Atomic<Int>(0)
+
+    /// 마지막으로 읽은 뒤 들어온 버퍼 수.
+    func takeCount() -> Int { count.exchange(0, ordering: .relaxed) }
 
     func offer(_ rms: Float) {
         guard rms.isFinite, rms >= 0 else { return }
+        count.add(1, ordering: .relaxed)
         // 양수 Float의 비트 순서를 사용한다. 0은 버퍼 미수신으로 예약한다.
         let encoded = abs(rms).bitPattern + 1
         var previous = maximum.load(ordering: .relaxed)

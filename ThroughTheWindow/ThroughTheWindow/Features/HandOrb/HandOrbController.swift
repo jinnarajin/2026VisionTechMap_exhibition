@@ -84,6 +84,7 @@ final class HandOrbController {
     private(set) var listeningState = "듣기 대기"
     private(set) var listeningDetail = ""
     private(set) var listeningLevels = ""
+    private(set) var audioDiagnostic = ""
     private(set) var listeningCompleted = false
     @ObservationIgnored private var lastListeningDebugUpdate: TimeInterval = -.infinity
     @ObservationIgnored private var lastListeningLog: TimeInterval = -.infinity
@@ -106,7 +107,7 @@ final class HandOrbController {
         logLow = .infinity
     }
 
-    private func updateListeningDebug(input: HandOrbInputStatus, now: TimeInterval, force: Bool) {
+    private func updateListeningDebug(input: HandOrbInputStatus, audio: String, now: TimeInterval, force: Bool) {
         guard force || now - lastListeningDebugUpdate >= 0.1 else { return }
         lastListeningDebugUpdate = now
         let inputProblem: String? = switch input {
@@ -141,6 +142,7 @@ final class HandOrbController {
         let detail = "RMS \(text(listening.lastRMS)) / 기준 \(text(listening.threshold)) · 발화 \(reports)/\(HandOrbSettings.speechReportsRequired)"
         let levels = "주변 \(text(listening.noiseFloor)) · 내 목소리 \(text(listening.voiceLevel))"
         if listeningLevels != levels { listeningLevels = levels }
+        if audioDiagnostic != audio { audioDiagnostic = audio }
         // 값이 그대로면 화면을 다시 그리지 않는다.
         if listeningState != state { listeningState = state }
         if listeningDetail != detail { listeningDetail = detail }
@@ -179,7 +181,7 @@ final class HandOrbController {
             onListeningEvent?(event)
         }
         #if DEBUG
-        updateListeningDebug(input: source.inputStatus, now: now, force: event != nil)
+        updateListeningDebug(input: source.inputStatus, audio: source.audioDiagnostic, now: now, force: event != nil)
         logListeningLevels(input: source.inputStatus, now: now)
         #endif
     }
@@ -335,6 +337,7 @@ final class HandOrbController {
         listeningState = "듣기 대기"
         listeningDetail = ""
         listeningLevels = ""
+        audioDiagnostic = ""
         listeningCompleted = false
         lastListeningDebugUpdate = -.infinity
         #endif
