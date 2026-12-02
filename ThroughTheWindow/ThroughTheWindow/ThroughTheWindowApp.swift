@@ -10,10 +10,12 @@ import SwiftUI
 @main
 struct ThroughTheWindowApp: App {
 
+    static let onboardingWindowID = "Onboarding"
+
     @State private var appModel = AppModel()
 
     var body: some Scene {
-        WindowGroup(id: "Onboarding") {
+        WindowGroup(id: Self.onboardingWindowID) {
             ContentView()
                 .environment(appModel)
         }

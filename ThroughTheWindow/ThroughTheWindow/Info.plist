@@ -23,5 +23,9 @@
 			</array>
 		</dict>
 	</dict>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Pretendard-Light.otf</string>
+	</array>
 </dict>
 </plist>
