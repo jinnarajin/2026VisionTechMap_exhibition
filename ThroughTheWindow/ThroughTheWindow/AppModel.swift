@@ -17,5 +17,6 @@ class AppModel {
         case inTransition
         case open
     }
+    var showsMoon = false
     var immersiveSpaceState = ImmersiveSpaceState.closed
 }
