@@ -574,7 +574,7 @@ import UIKit
                 #endif
                 liveSpeechThreshold = Float(threshold)
                 phrase = PhraseDetector(
-                    silence: mode == .live ? 2 : tuning.sentenceSilence,
+                    silence: mode == .live ? 3 : tuning.sentenceSilence,
                     maximum: mode == .live ? .infinity : tuning.sentenceMaximum,
                     threshold: Float(threshold)
                 )
