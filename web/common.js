@@ -14,7 +14,7 @@ console.assert(SLOTS.length === 24 && SLOTS[0] === '14:30' && SLOTS.at(-1) === '
 // 화면은 이 값으로 안내만 하고, 실제로 막는 것은 서버입니다(기기 시계를 바꿔도 예약되지 않습니다).
 const OPENS_AT = new Date('2026-12-03T14:00:00+09:00');
 const OPENS_LABEL = '12월 3일 14:00';
-const CAPACITY = 2; // 한 프로젝트의 한 칸에 받을 수 있는 인원. supabase.sql 의 capacity() 와 같은 값으로 맞춥니다.
+const CAPACITY = 1; // 한 프로젝트의 한 칸에 받을 수 있는 인원. supabase.sql 의 capacity() 와 같은 값으로 맞춥니다.
 
 // Supabase 대시보드 → Project Settings → API 에서 복사합니다.
 // 키는 "공개(anon / publishable)" 키만 넣습니다. service_role(secret) 키는 절대 넣지 마세요.
@@ -67,8 +67,8 @@ const PROJECTS = [
 // 체험이 전시 종료를 넘겨 시작할 수 없는 칸이면 null. (taken 은 칸별로 이미 찬 인원: { '14:30': 2, ... })
 const seatsLeft = (taken, p, i) => i + p.cells > SLOTS.length ? null
   : CAPACITY - Math.max(...SLOTS.slice(i, i + p.cells).map(s => taken[s] || 0));
-console.assert(seatsLeft({ '14:35': 2 }, { cells: 2 }, 0) === 0 && seatsLeft({ '14:35': 2 }, { cells: 1 }, 0) === 2
-            && seatsLeft({ '14:35': 1 }, { cells: 2 }, 1) === 1 && seatsLeft({}, { cells: 2 }, SLOTS.length - 1) === null, 'seatsLeft');
+console.assert(seatsLeft({ '14:35': CAPACITY }, { cells: 2 }, 0) === 0 && seatsLeft({ '14:35': CAPACITY }, { cells: 1 }, 0) === CAPACITY
+            && seatsLeft({ '14:35': 1 }, { cells: 2 }, 1) === CAPACITY - 1 && seatsLeft({}, { cells: 2 }, SLOTS.length - 1) === null, 'seatsLeft');
 
 // ───────── 저장소 ─────────
 // 화면은 store 의 다섯 가지 동작만 씁니다: counts(찬 인원) / reserve(예약) / mine(내 예약) / list(팀 목록) / setStatus(상태 변경)

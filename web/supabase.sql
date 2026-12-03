@@ -8,7 +8,7 @@
 create extension if not exists pgcrypto with schema extensions;
 
 -- 한 프로젝트의 한 시간대에 받을 인원. common.js 의 CAPACITY 와 같은 값으로 맞춥니다.
-create function capacity() returns int language sql immutable set search_path = '' as 'select 2';
+create function capacity() returns int language sql immutable set search_path = '' as 'select 1';
 
 create table teams (
   project   text primary key,          -- common.js 의 PROJECTS id 와 같아야 합니다

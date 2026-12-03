@@ -343,7 +343,7 @@ function openDetail(p) {
             <div class="slots">시간표를 불러오는 중입니다.</div></fieldset>
           <label class="f">이름 <input name="name" required maxlength="20" autocomplete="name"></label>
           <label class="f">연락처 <input name="phone" type="tel" required pattern="[0-9\\-]{9,13}" placeholder="010-0000-0000" autocomplete="tel"></label>
-          <label class="f">인원 <input name="people" type="number" min="1" max="${CAPACITY}" value="1" required></label>
+          ${CAPACITY > 1 ? `<label class="f">인원 <input name="people" type="number" min="1" max="${CAPACITY}" value="1" required></label>` : '<input type="hidden" name="people" value="1">'}
           <label class="check"><input type="checkbox" name="agree" required> 예약 확인에 쓰는 이름과 연락처 수집에 동의합니다. 전시가 끝나면 삭제합니다.</label>
           <button class="cta"${isOpen ? '' : ' disabled'}>예약하기</button>
           <p class="msg" role="status">${isOpen ? '' : `예약은 ${OPENS_LABEL}부터 받습니다.`}</p>
