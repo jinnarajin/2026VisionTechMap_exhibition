@@ -12,7 +12,7 @@ import RealityKitContent
 
 struct ImmersiveView: View {
     @State private var handOrbController = HandOrbController()
-    @State private var orbLevelSource: any HandOrbLevelSource = HandOrbMicrophone()
+    @State private var orbLevelSource: any HandOrbLevelSource = HandOrbVoiceEcho()
     @State private var orbUpdates: EventSubscription?
     @State private var curtainUpdates: EventSubscription?
     // 손 위치를 RealityKit에서 읽을 수 있게 해 주는 세션 (커튼을 손으로 밀기 위해)
@@ -81,8 +81,8 @@ struct ImmersiveView: View {
             orbUpdates = content.subscribe(to: SceneEvents.Update.self) { event in
                 // 구를 그리기 전에 자세와 새 측정값으로 듣기 상태를 먼저 진행한다.
                 controller.advanceListening(with: levelSource, now: ProcessInfo.processInfo.systemUptime)
-                // 마이크는 구가 보이는지가 아니라 듣는 중인지에 맞춰 켜고 끈다.
-                // 완료되면 구는 남고, 더 듣지 않는다.
+                // 마이크와 울림은 구가 보이는지가 아니라 듣는 중인지에 맞춰 켜고 끈다.
+                // 완료되면 구는 남고, 더 듣지도 울리지도 않는다.
                 if controller.isListening != isListening {
                     isListening = controller.isListening
                     if isListening {
@@ -105,6 +105,12 @@ struct ImmersiveView: View {
 
                 if let intensity = response.update(rms: levelSource.inputRMS, deltaTime: event.deltaTime) {
                     applyResponse(intensity)
+                }
+
+                // 첫 반사음이 구가 있는 방향에서 들리도록 머리 기준 위치를 넘긴다.
+                // 울림이 나는 동안에만 머리 위치를 읽는다.
+                if isListening, let fromHead = controller.positionFromHead(orb.position) {
+                    levelSource.setEchoPosition(fromHead)
                 }
 
                 // 손이 멈춰 있어도 구 안에 번진 색이 천천히 흐른다.
@@ -394,6 +400,7 @@ struct ImmersiveView: View {
         .onDisappear {
             orbUpdates?.cancel()
             orbUpdates = nil
+            orbLevelSource.shutdown()
             curtainUpdates?.cancel()
             curtainUpdates = nil
             orbLevelSource.stop()

@@ -1,4 +1,5 @@
 import Foundation
+import simd
 import Observation
 
 @MainActor
@@ -83,6 +84,7 @@ final class HandOrbController {
     private(set) var listeningState = "듣기 대기"
     private(set) var listeningDetail = ""
     private(set) var listeningLevels = ""
+    private(set) var audioDiagnostic = ""
     private(set) var listeningCompleted = false
     @ObservationIgnored private var lastListeningDebugUpdate: TimeInterval = -.infinity
     @ObservationIgnored private var lastListeningLog: TimeInterval = -.infinity
@@ -105,7 +107,7 @@ final class HandOrbController {
         logLow = .infinity
     }
 
-    private func updateListeningDebug(input: HandOrbInputStatus, now: TimeInterval, force: Bool) {
+    private func updateListeningDebug(input: HandOrbInputStatus, audio: String, now: TimeInterval, force: Bool) {
         guard force || now - lastListeningDebugUpdate >= 0.1 else { return }
         lastListeningDebugUpdate = now
         let inputProblem: String? = switch input {
@@ -140,6 +142,7 @@ final class HandOrbController {
         let detail = "RMS \(text(listening.lastRMS)) / 기준 \(text(listening.threshold)) · 발화 \(reports)/\(HandOrbSettings.speechReportsRequired)"
         let levels = "주변 \(text(listening.noiseFloor)) · 내 목소리 \(text(listening.voiceLevel))"
         if listeningLevels != levels { listeningLevels = levels }
+        if audioDiagnostic != audio { audioDiagnostic = audio }
         // 값이 그대로면 화면을 다시 그리지 않는다.
         if listeningState != state { listeningState = state }
         if listeningDetail != detail { listeningDetail = detail }
@@ -178,7 +181,7 @@ final class HandOrbController {
             onListeningEvent?(event)
         }
         #if DEBUG
-        updateListeningDebug(input: source.inputStatus, now: now, force: event != nil)
+        updateListeningDebug(input: source.inputStatus, audio: source.audioDiagnostic, now: now, force: event != nil)
         logListeningLevels(input: source.inputStatus, now: now)
         #endif
     }
@@ -189,6 +192,13 @@ final class HandOrbController {
         #else
         reading.isHeld
         #endif
+    }
+
+    /// 방 좌표의 한 점을 머리 기준 좌표로 바꾼다. 머리 위치를 모르면 nil.
+    func positionFromHead(_ point: SIMD3<Float>) -> SIMD3<Float>? {
+        guard let head = tracking.headTransform() else { return nil }
+        let local = simd_inverse(head) * SIMD4<Float>(point, 1)
+        return SIMD3(local.x, local.y, local.z)
     }
 
     /// 지금 목소리를 듣고 있는지. 완료된 뒤에는 자세를 유지해도 false다.
@@ -330,6 +340,7 @@ final class HandOrbController {
         listeningState = "듣기 대기"
         listeningDetail = ""
         listeningLevels = ""
+        audioDiagnostic = ""
         listeningCompleted = false
         lastListeningDebugUpdate = -.infinity
         #endif

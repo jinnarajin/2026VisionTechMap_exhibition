@@ -25,10 +25,13 @@ struct HandOrbDebugView: View {
             // 기준은 주변 소리와 내 목소리 크기에 맞춰 움직인다.
             Text(controller.listeningLevels)
                 .foregroundStyle(.secondary)
+            // 최근 1초 동안 마이크 버퍼가 들어왔는지, 울림이 실제로 나갔는지 보여 준다.
+            Text(controller.audioDiagnostic)
+                .foregroundStyle(.secondary)
         }
         .font(.callout.monospacedDigit())
         .padding(16)
-        .frame(width: 310, alignment: .leading)
+        .frame(width: 420, alignment: .leading)
         .glassBackgroundEffect()
     }
 
