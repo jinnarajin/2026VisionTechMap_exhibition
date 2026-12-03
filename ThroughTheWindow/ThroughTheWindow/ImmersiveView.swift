@@ -15,6 +15,12 @@ struct ImmersiveView: View {
     @State private var orbLevelSource: any HandOrbLevelSource = HandOrbMicrophone()
     @State private var orbUpdates: EventSubscription?
     @State private var curtainUpdates: EventSubscription?
+    // 손 위치를 RealityKit에서 읽을 수 있게 해 주는 세션 (커튼을 손으로 밀기 위해)
+    @State private var handSession = SpatialTrackingSession()
+    // 커튼을 집는 손 역할. 커튼마다 하나씩 (천 계산 루트 안에 있어야 그 커튼을 잡을 수 있다)
+    @State private var curtainGrabbers: [Entity] = []
+    // 집기 시작할 때 "손 위치 → 커튼 면" 차이. 손짓 상자 앞면을 짚어도 실제 커튼 면을 잡도록 더해 준다
+    @State private var grabOffset: SIMD3<Float>?
     @Environment(AppModel.self) private var appModel
 
     var body: some View {
@@ -241,6 +247,27 @@ struct ImmersiveView: View {
                 root.position = [0, 0, -1.38]   // 앞벽(-1.45) 바로 안쪽
                 content.add(root)
                 curtainRoots.append((root, side))
+
+                // 집게: 핀치한 곳 주변 작은 공 범위 안의 천 점들을 잡아서 끌고 다닌다
+                var grab = ClothGrabComponent(mode: .volume(shape: .sphere(ClothSphereShape(radius: 0.08))))
+                grab.falloff = .enabled  // 공 가장자리로 갈수록 약하게 끌어서, 잡은 곳만 묵직하게 따라오게 한다
+                let grabber = Entity(components: [grab])
+                root.addChild(grabber)
+                curtainGrabbers.append(grabber)
+
+            }
+
+            // 손: 양손 손바닥을 따라다니는 기준점 (손 추적이 위치를 채워 준다)
+            let palms = [AnchorEntity(.hand(.left, location: .palm)), AnchorEntity(.hand(.right, location: .palm))]
+            for palm in palms { content.add(palm) }
+            // 커튼을 미는 보이지 않는 공. 천은 자기 천 계산 루트 안의 충돌체에만 부딪히므로 커튼마다 양손 공을 둔다
+            var handPushers: [Entity] = []
+            for (root, _) in curtainRoots {
+                for _ in palms {
+                    let pusher = Entity(components: [ClothColliderComponent(shape: .sphere(ClothSphereShape(radius: 0.07)))])
+                    root.addChild(pusher)
+                    handPushers.append(pusher)
+                }
             }
 
             // 바람: 커튼을 좌우로만 민다 (방 안쪽으로는 밀지 않는다)
@@ -251,8 +278,13 @@ struct ImmersiveView: View {
             content.add(shootingStar)
             curtainUpdates = content.subscribe(to: SceneEvents.Update.self) { event in
                 windTime += event.deltaTime
+                // 미는 공을 매 프레임 손바닥 위치로 옮긴다 (커튼1-왼손, 커튼1-오른손, 커튼2-왼손, 커튼2-오른손 순서)
+                for (index, pusher) in handPushers.enumerated() {
+                    let palm = palms[index % palms.count]
+                    pusher.setPosition(palm.position(relativeTo: nil), relativeTo: nil)
+                }
+                let sideWind: Float = 0.0036  // 좌우로 미는 최대 세기 (무게 12kg 기준. 5kg 때 0.0015와 같은 흔들림). 클수록 많이 벌어지고 많이 겹친다
                 ShootingStar.update(shootingStar, elapsed: windTime)
-                let sideWind: Float = 0.0015  // 좌우로 미는 최대 세기. 클수록 많이 벌어지고 많이 겹친다
                 for (root, side) in curtainRoots {
                     // 자연스러운 바람: 빠르기가 서로 나누어떨어지지 않는 물결들을 섞어 같은 모양이 잘 반복되지 않게 한다
                     // 커튼마다 시작점(phase)을 조금 다르게 해서 두 장이 거울처럼 똑같이 움직이지 않게 한다
@@ -290,7 +322,7 @@ struct ImmersiveView: View {
 
                 // 천 계산. 윗단 점들은 움직이지 않게 고정해서 천이 떨어지지 않고 매달리게 한다
                 var body = ClothBodyComponent(mesh: clothMesh)
-                body.mass = 5  // 천 전체 무게(kg, 기본 1). 무거울수록 바람에 덜 흔들려 암막 커튼처럼 묵직하다
+                body.mass = 12  // 천 전체 무게(kg, 기본 1). 무거울수록 바람에 덜 흔들려 암막 커튼처럼 묵직하다
                 let topPoints = clothMesh.vertices(in: .box(ClothBoxShape(size: [curtainWidth + 0.1, pleatDepth * 2 + 0.02, 0.02])),
                                                    center: [0, 0, -curtainHeight / 2])
                 body.motionTypes.set(vertexIndices: topPoints, value: .kinematic)
@@ -314,8 +346,51 @@ struct ImmersiveView: View {
                     root.addChild(curtain)                                          // ⑤ 그 커튼의 천 계산 루트 안에 넣는다
                 }
             }
+
+
+            // 손으로 집을 수 있는 영역: 커튼 앞을 덮는 보이지 않는 상자. 핀치하면 이 상자가 손짓을 받는다
+            // (천이 부딪히는 충돌체가 아니라 손짓만 받는 상자라서 커튼 움직임에는 영향이 없다)
+            let curtainTouchArea = Entity()
+            curtainTouchArea.components.set(InputTargetComponent())
+            curtainTouchArea.components.set(CollisionComponent(shapes: [.generateBox(size: [1.6, 2.5, 0.3])]))
+            curtainTouchArea.position = [0, 1.25, -1.38]
+            content.add(curtainTouchArea)
         }
+        // 커튼 집어서 끌기: 핀치한 곳의 천을 잡고, 손을 움직이는 대로 끌고, 놓으면 천이 다시 자유롭게 움직인다
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .targetedToAnyEntity()
+                .onChanged { value in
+                    // 손 위치를 장면(미터) 좌표로 바꾼다
+                    let handPosition = value.convert(value.location3D, from: .local, to: .scene)
+                    guard let offset = grabOffset else {
+                        // 첫 순간: 집게를 짚은 곳의 커튼 면(z = -1.38)으로 먼저 옮기기만 한다.
+                        // 같은 순간에 잡기를 켜면 집게가 아직 원래 자리(커튼 아래 끝)에 있는 것으로 계산돼 아래를 잡는다
+                        let offset: SIMD3<Float> = [0, 0, -1.38 - handPosition.z]
+                        grabOffset = offset
+                        for grabber in curtainGrabbers { grabber.setPosition(handPosition + offset, relativeTo: nil) }
+                        return
+                    }
+                    for grabber in curtainGrabbers {
+                        grabber.setPosition(handPosition + offset, relativeTo: nil)
+                        if var grab = grabber.components[ClothGrabComponent.self], !grab.isGrabbing {
+                            grab.isGrabbing = true   // 집게가 제자리에 간 다음 순간에 공 범위 안의 천 점들을 고른다
+                            grabber.components.set(grab)
+                        }
+                    }
+                }
+                .onEnded { _ in
+                    grabOffset = nil
+                    for grabber in curtainGrabbers {
+                        grabber.components[ClothGrabComponent.self]?.isGrabbing = false   // 놓기
+                    }
+                }
+        )
         .task { await handOrbController.run() }
+        .task {
+            // 손 위치 읽기 시작. 손 추적 권한은 이미 Info.plist에 있다
+            _ = await handSession.run(SpatialTrackingSession.Configuration(tracking: [.hand]))
+        }
         .onDisappear {
             orbUpdates?.cancel()
             orbUpdates = nil
