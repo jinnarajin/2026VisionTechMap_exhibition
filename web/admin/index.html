@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>예약 관리 · SPATIAL COMPUTING &amp; IoT EXHIBITION</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="../common.css">
+<style>
+  .admin { padding: 40px var(--gut) 120px; max-width: 880px; }
+  /* 프로젝트 선택: 버튼 7개가 여러 줄로 흩어지던 것을 드롭다운 하나로 */
+  .pick { max-width: 520px; margin-bottom: 28px; }
+  .pick select { font-family: var(--display); font-weight: 500; }
+  .acts button { height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 5px;
+                 background: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .acts button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .row { display: grid; grid-template-columns: 72px 1fr auto; gap: 6px 16px; align-items: center;
+         padding: 16px 0; border-top: 1px solid var(--line); line-height: 1.4; }
+  .row time { font-size: 22px; font-weight: 600; }
+  .row small { display: block; color: var(--sub); font-size: 14px; }
+  .row.취소 > :not(.acts) { opacity: .4; text-decoration: line-through; }
+  .acts { display: flex; gap: 6px; }
+  .admin h1 { margin: 0 0 24px; font-size: 28px; font-weight: 700; line-height: 1.4; }
+
+  @media (max-width: 767px) {
+    .row { grid-template-columns: 60px 1fr; }
+    .acts { grid-column: 2; }
+  }
+</style>
+</head>
+<body>
+
+<!-- 팀원용 페이지입니다. 관람객에게는 index.html 주소만 알려주세요.
+     주소를 숨기는 것은 보안이 아닙니다. 예약을 지키는 것은 팀 암호(supabase.sql)입니다. -->
+<header>
+  <strong id="logo"></strong><small id="when"></small>
+  <!-- 관람객 페이지의 메뉴로 갑니다 -->
+  <a class="menu-btn" href="../#menu" aria-label="메뉴"><svg viewBox="0 0 28 22" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M0 2h28M0 11h28M0 20h28"/></svg></a>
+</header>
+<main class="admin" id="admin"></main>
+
+<script src="../common.js"></script>
+<script>
+$('logo').textContent = EVENT.title;
+$('when').innerHTML = WHEN;
+const admin = $('admin');
+const codes = {}; // 팀별로 입력한 암호. 이 탭을 닫으면 사라집니다(어디에도 저장하지 않습니다).
+// /admin#yacht 처럼 주소 뒤에 프로젝트 id 를 붙이면 그 팀이 바로 선택됩니다 → 팀마다 자기 링크를 즐겨찾기
+let adminPid = (PROJECTS.find(p => p.id === location.hash.slice(1)) || PROJECTS[0]).id;
+
+async function renderAdmin(pid, note = '') {
+  adminPid = pid;
+  history.replaceState(null, '', '#' + pid);
+  const p = PROJECTS.find(p => p.id === pid);
+  const shell = inner => admin.innerHTML = `
+    <h1>예약 관리</h1>
+    <label class="f pick">프로젝트
+      <select id="team">${PROJECTS.map(t =>
+        `<option value="${t.id}"${t.id === pid ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>
+    ${inner}`;
+  const askCode = msg => shell(`
+    <form id="code" novalidate>
+      <label class="f">${p.team.map(esc).join(', ')} 팀 암호
+        <input name="code" type="password" required autocomplete="off"></label>
+      <button class="cta">예약 목록 보기</button>
+      <p class="msg" role="status">${esc(msg)}</p>
+    </form>`);
+
+  if (store === remote && !codes[pid]) return askCode(note);
+  let list;
+  try { list = await store.list(pid, codes[pid]); }
+  catch (e) { delete codes[pid]; return askCode(say(e)); }
+  if (adminPid !== pid) return; // 기다리는 사이 다른 팀을 눌렀으면 그만둡니다
+  const total = list.filter(r => r.status !== '취소').reduce((n, r) => n + r.people, 0);
+  shell(`
+    <p class="meta">${p.team.map(esc).join(', ')} 팀, 예약 ${list.length}건, 올 인원 ${total}명</p>
+    <p class="msg" role="status">${esc(note)}</p>
+    ${list.map(r => `
+      <div class="row ${esc(r.status)}">
+        <time>${esc(r.slot)}</time>
+        <div>${esc(r.name)}, ${esc(r.people)}명<small>${esc(r.phone)}</small></div>
+        <div class="acts">${['대기', '확정', '취소'].map(s =>
+          `<button data-id="${esc(r.id)}" data-status="${s}" aria-pressed="${r.status === s}">${s}</button>`).join('')}</div>
+      </div>`).join('') || `<p>아직 예약이 없습니다. 전시 페이지 링크를 공유하면 여기에 예약이 쌓입니다.</p>`}`);
+}
+renderAdmin(adminPid);
+admin.addEventListener('submit', e => {
+  if (e.target.id !== 'code') return;
+  e.preventDefault();
+  if (!validate(e.target)) return;
+  codes[adminPid] = e.target.code.value;
+  renderAdmin(adminPid);
+});
+admin.addEventListener('change', e => { if (e.target.id === 'team') renderAdmin(e.target.value); });
+admin.addEventListener('click', async e => {
+  const { id, status } = e.target.dataset;
+  if (!status) return;
+  let note = '';
+  try { await store.setStatus(adminPid, codes[adminPid], id, status); }
+  catch (err) { note = say(err); }
+  renderAdmin(adminPid, note);
+});
+</script>
+</body>
+</html>

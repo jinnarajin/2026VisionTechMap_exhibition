@@ -1,0 +1,85 @@
+/* 두 페이지(index.html, admin/index.html)가 함께 쓰는 기본 규칙 */
+:root {
+  /* 참고 사이트에서 잰 값 */
+  --ink: #000; --name: #4B4F57; --sub: #52525B; --line: #D6D3D1;
+  --h: 80px; --gut: 48px; --strip: 50px;
+  --ease: cubic-bezier(.65, 0, .35, 1); --dur: .7s;   /* 패널 펼침 (눈대중) */
+  --quick: .2s cubic-bezier(.4, 0, .2, 1);            /* 작은 전환 */
+  /* 전시 이름과 프로젝트 이름용: 영문·숫자는 Helvetica Neue(Apple 기기에만 있음), 한글과 그 밖의 기기는 Pretendard 로 나옵니다 */
+  --display: "Helvetica Neue", "Pretendard Variable", Pretendard, system-ui, sans-serif;
+}
+* { box-sizing: border-box; letter-spacing: -.02em; } /* 자간은 요소마다 자기 글자 크기 기준 */
+body { margin: 0; background: #fff; color: var(--ink);
+       font-family: "Pretendard Variable", Pretendard, system-ui, sans-serif;
+       font-size: 16px; line-height: 1.5; word-break: keep-all; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+header { height: var(--h); display: flex; align-items: center; justify-content: space-between;
+         padding: 0 var(--gut); line-height: 1.2; }
+header strong { display: block; font-family: var(--display); font-size: 24px; font-weight: 500; }
+/* 자리가 모자라면 일정 쪽이 먼저 줄어 두 줄이 되고, 일정의 가장 긴 조각보다는 줄지 않습니다.
+   (flex-shrink 를 아주 크게 줘서 전시 이름은 사실상 0px 줄어듭니다. 1000 정도면 0.02px 줄어 이름이 두 줄로 바뀝니다)
+   그래도 모자라면 그때 전시 이름이 두 줄이 됩니다. 어느 쪽도 글자가 잘리지 않습니다 */
+header { column-gap: 24px; }
+header small { color: var(--sub); font-size: 18px; margin-left: auto; margin-right: 4px; overflow: hidden;   /* 4 + 간격 24 = 버튼과 28 */
+               flex-shrink: 10000000; min-width: min-content; }
+/* 일정 ∙ 장소: 각 조각은 줄바꿈 없이 통째로 움직입니다. 가운뎃점은 각 조각의 왼쪽 여백 안에 그리고,
+   묶음을 그 여백만큼 왼쪽으로 밀어 두어서 줄 맨 앞에 온 조각의 점은 잘려 안 보입니다 (한 줄일 때만 점이 보임) */
+.when { display: flex; flex-wrap: wrap; margin-left: -1.3em; }
+.when span { position: relative; padding-left: 1.3em; white-space: nowrap; }
+.when span::before { content: "∙"; position: absolute; left: .45em; }
+/* 메뉴(햄버거) 버튼. 헤더 오른쪽 끝에 놓입니다 */
+.menu-btn { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; flex: none;
+            background: none; border: 0; color: inherit; cursor: pointer; }
+.menu-btn svg { width: 28px; height: 22px; pointer-events: none; }
+
+.meta { color: var(--sub); font-size: 18px; font-weight: 400; }
+
+form { display: grid; gap: 20px; max-width: 520px; }
+form p, .body form .msg { margin: 0; }
+.f { display: grid; gap: 8px; font-size: 16px; font-weight: 600; }
+.f input, .f select { width: 100%; min-width: 0; height: 48px; padding: 0 14px; border: 1px solid var(--line);
+           border-radius: 5px; background: #fff; font-size: 16px; font-weight: 400; }
+/* 드롭다운: 브라우저마다 다른 기본 모양을 지우고 오른쪽에 화살표를 직접 그립니다 */
+.f select { -webkit-appearance: none; appearance: none; padding-right: 40px; cursor: pointer; color: var(--ink);
+            background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23000' stroke-width='1.5'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center / 12px 8px; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+legend { padding: 0; margin-bottom: 8px; font-size: 16px; font-weight: 600; }
+.slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; color: var(--sub); font-size: 14px; }
+fieldset .hint { display: block; margin: -2px 0 10px; color: var(--sub); font-size: 13px; font-weight: 400; line-height: 1.4; }
+.slot { position: relative; color: var(--ink); font-size: 16px; }
+.slot input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.slot span { display: block; padding: 9px 0; border: 1px solid var(--line); border-radius: 5px;
+             text-align: center; font-weight: 600; line-height: 1.3; }
+.slot small { display: block; font-weight: 400; font-size: 13px; color: var(--sub); }
+.slot input:checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
+.slot input:checked + span small { color: #fff; }
+.slot input:disabled + span { color: #B6BAC2; text-decoration: line-through; }
+.slot input:disabled + span small { color: #B6BAC2; text-decoration: none; }
+/* 두 칸짜리 프로젝트: 고른 칸의 다음 칸도 함께 선택된 모습으로 보입니다 */
+.slots.two .slot:has(input:checked) + .slot span,
+.slots.two .slot:has(input:checked) + .slot span small { background: var(--ink); border-color: var(--ink); color: #fff; text-decoration: none; }
+.slot input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 3px; }
+.check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--sub); }
+.check input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: #000; flex: none; }
+.cta { height: 52px; border: 0; border-radius: 5px; background: var(--ink); color: #fff; font-weight: 600; cursor: pointer; }
+.cta:disabled { opacity: .4; cursor: default; }
+.body .msg, .msg { font-weight: 600; font-size: 18px; color: var(--ink); }
+.msg:empty { display: none; }
+/* 입력 안내: 잘못된 칸 아래 작은 빨간 글씨 */
+.err { display: block; color: #E4462D; font-size: 13px; font-weight: 400; line-height: 1.4; }
+.check + .err { margin-top: -12px; padding-left: 28px; }
+fieldset > .err { margin-top: 8px; }
+
+@media (max-width: 767px) {
+  :root { --h: 64px; --gut: 16px; --strip: 60px; --openh: min(118vw, 64dvh); }
+  header { position: relative; flex-direction: column; align-items: flex-start; justify-content: center; }
+  header strong { padding-right: 48px; }
+  header small { margin: 0; }
+  header .menu-btn { position: absolute; right: var(--gut); top: 50%; translate: 0 -50%; }
+  header strong { font-size: 16px; }
+  header small { font-size: 13px; }
+  .meta { font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::after, dialog[open] { transition: none !important; animation: none !important; } }

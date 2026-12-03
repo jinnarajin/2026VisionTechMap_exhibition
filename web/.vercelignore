@@ -1,0 +1,4 @@
+# 사이트에 올리지 않는 파일
+asset/
+supabase.sql
+.env*
