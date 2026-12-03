@@ -1,0 +1,53 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1; classes = {}; objectVersion = 56;
+ objects = {
+  A55A55A55A55A55A55A55A01 = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "Sources/AudioUnits.m"; sourceTree = "<group>"; };
+  A55A55A55A55A55A55A55A02 = { isa = PBXBuildFile; fileRef = A55A55A55A55A55A55A55A01; };
+  000000000000000000000001 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/App.swift"; sourceTree = "<group>"; };
+  000000000000000000000002 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/AudioFiles.swift"; sourceTree = "<group>"; };
+  000000000000000000000003 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/CaptureWriter.swift"; sourceTree = "<group>"; };
+  000000000000000000000004 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/EffectRender.swift"; sourceTree = "<group>"; };
+  000000000000000000000005 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/KaraokeService.swift"; sourceTree = "<group>"; };
+  000000000000000000000006 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Lab.swift"; sourceTree = "<group>"; };
+  000000000000000000000007 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Models.swift"; sourceTree = "<group>"; };
+  000000000000000000000008 = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "Sources/RTAtomic.c"; sourceTree = "<group>"; };
+  000000000000000000000009 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Sentence.swift"; sourceTree = "<group>"; };
+  00000000000000000000000A = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Storage.swift"; sourceTree = "<group>"; };
+  00000000000000000000000B = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/StreamContinuity.swift"; sourceTree = "<group>"; };
+  00000000000000000000000C = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/WindowSession.swift"; sourceTree = "<group>"; };
+  00000000000000000000000D = { isa = PBXFileReference; lastKnownFileType = text.json; path = "Config/mac-final-2026-11-28-manifest.json"; sourceTree = "<group>"; };
+  00000000000000000000000E = { isa = PBXFileReference; lastKnownFileType = text.json; path = "Config/mac-final-2026-11-28.json"; sourceTree = "<group>"; };
+  00000000000000000000000F = { isa = PBXFileReference; lastKnownFileType = wrapper.application; path = "VisionAudioWindowLab.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+  000000000000000000000010 = { isa = PBXGroup; children = (00000000000000000000000F,); sourceTree = "<group>"; };
+  000000000000000000000011 = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Sources/RTAtomic.h"; sourceTree = "<group>"; };
+  000000000000000000000012 = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Config/Info.plist"; sourceTree = "<group>"; };
+  000000000000000000000013 = { isa = PBXGroup; children = (A55A55A55A55A55A55A55A01, 000000000000000000000001, 000000000000000000000002, 000000000000000000000003, 000000000000000000000004, 000000000000000000000005, 000000000000000000000006, 000000000000000000000007, 000000000000000000000008, 000000000000000000000009, 00000000000000000000000A, 00000000000000000000000B, 00000000000000000000000C, 00000000000000000000000D, 00000000000000000000000E, 000000000000000000000011, 000000000000000000000012, 000000000000000000000010,); sourceTree = "<group>"; };
+  000000000000000000000014 = { isa = XCBuildConfiguration; buildSettings = {SDKROOT = xros; XROS_DEPLOYMENT_TARGET = 27.2; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES;}; name = Debug; };
+  000000000000000000000015 = { isa = XCBuildConfiguration; buildSettings = {SDKROOT = xros; XROS_DEPLOYMENT_TARGET = 27.2; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES;}; name = Release; };
+  000000000000000000000016 = { isa = XCConfigurationList; buildConfigurations = (000000000000000000000014, 000000000000000000000015,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+  000000000000000000000017 = { isa = XCBuildConfiguration; buildSettings = {PRODUCT_NAME = VisionAudioWindowLab; PRODUCT_BUNDLE_IDENTIFIER = com.judy.VisionAudioWindowLab; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 7; SUPPORTED_PLATFORMS = "xros xrsimulator"; CODE_SIGN_STYLE = Automatic; INFOPLIST_FILE = Config/Info.plist; GENERATE_INFOPLIST_FILE = NO; SWIFT_OBJC_BRIDGING_HEADER = Sources/RTAtomic.h; SWIFT_OPTIMIZATION_LEVEL = "-Onone";}; name = Debug; };
+  000000000000000000000018 = { isa = XCBuildConfiguration; buildSettings = {PRODUCT_NAME = VisionAudioWindowLab; PRODUCT_BUNDLE_IDENTIFIER = com.judy.VisionAudioWindowLab; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 7; SUPPORTED_PLATFORMS = "xros xrsimulator"; CODE_SIGN_STYLE = Automatic; INFOPLIST_FILE = Config/Info.plist; GENERATE_INFOPLIST_FILE = NO; SWIFT_OBJC_BRIDGING_HEADER = Sources/RTAtomic.h; SWIFT_OPTIMIZATION_LEVEL = "-Onone";}; name = Release; };
+  000000000000000000000019 = { isa = XCConfigurationList; buildConfigurations = (000000000000000000000017, 000000000000000000000018,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+  00000000000000000000001A = { isa = PBXBuildFile; fileRef = 000000000000000000000001; };
+  00000000000000000000001B = { isa = PBXBuildFile; fileRef = 000000000000000000000002; };
+  00000000000000000000001C = { isa = PBXBuildFile; fileRef = 000000000000000000000003; };
+  00000000000000000000001D = { isa = PBXBuildFile; fileRef = 000000000000000000000004; };
+  00000000000000000000001E = { isa = PBXBuildFile; fileRef = 000000000000000000000005; };
+  00000000000000000000001F = { isa = PBXBuildFile; fileRef = 000000000000000000000006; };
+  000000000000000000000020 = { isa = PBXBuildFile; fileRef = 000000000000000000000007; };
+  000000000000000000000021 = { isa = PBXBuildFile; fileRef = 000000000000000000000008; };
+  000000000000000000000022 = { isa = PBXBuildFile; fileRef = 000000000000000000000009; };
+  000000000000000000000023 = { isa = PBXBuildFile; fileRef = 00000000000000000000000A; };
+  000000000000000000000024 = { isa = PBXBuildFile; fileRef = 00000000000000000000000B; };
+  000000000000000000000025 = { isa = PBXBuildFile; fileRef = 00000000000000000000000C; };
+  000000000000000000000026 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A55A55A55A55A55A55A55A02, 00000000000000000000001A, 00000000000000000000001B, 00000000000000000000001C, 00000000000000000000001D, 00000000000000000000001E, 00000000000000000000001F, 000000000000000000000020, 000000000000000000000021, 000000000000000000000022, 000000000000000000000023, 000000000000000000000024, 000000000000000000000025,); runOnlyForDeploymentPostprocessing = 0; };
+  000000000000000000000027 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  000000000000000000000028 = { isa = PBXBuildFile; fileRef = 00000000000000000000000D; };
+  000000000000000000000029 = { isa = PBXBuildFile; fileRef = 00000000000000000000000E; };
+  00000000000000000000002A = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000028, 000000000000000000000029,); runOnlyForDeploymentPostprocessing = 0; };
+  00000000000000000000002B = { isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000019; buildPhases = (000000000000000000000026, 000000000000000000000027, 00000000000000000000002A,); buildRules = (); dependencies = (); name = VisionAudioWindowLab; productName = VisionAudioWindowLab; productReference = 00000000000000000000000F; productType = "com.apple.product-type.application"; };
+  00000000000000000000002C = { isa = PBXProject; buildConfigurationList = 000000000000000000000016; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ko); mainGroup = 000000000000000000000013; productRefGroup = 000000000000000000000010; projectDirPath = ""; projectRoot = ""; targets = (00000000000000000000002B,); };
+ };
+ rootObject = 00000000000000000000002C;
+}

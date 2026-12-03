@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>VisionAudioWindowLab</string>
+<key>CFBundleIdentifier</key><string>com.judy.VisionAudioWindowLab</string>
+<key>CFBundleName</key><string>Vision Audio Window Lab</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>UIDeviceFamily</key><array><integer>7</integer></array>
+<key>NSMicrophoneUsageDescription</key><string>창문이 열린 실험 구간에 목소리를 받아 에코를 재생하고, 동의한 범위의 효과 전 입력을 기기 안에 저장합니다.</string>
+<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><true/></dict>
+<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
+</dict></plist>
