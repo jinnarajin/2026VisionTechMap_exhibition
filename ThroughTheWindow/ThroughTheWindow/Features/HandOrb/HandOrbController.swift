@@ -166,7 +166,8 @@ final class HandOrbController {
 
     /// 렌더링 프레임마다 호출한다. 자세 신호와 새 측정값을 듣기 상태에 전달한다.
     func advanceListening(with source: any HandOrbLevelSource, now: TimeInterval) {
-        var event = listening.setPose(held: isHeld)
+        // 완성된 별은 손 모양이 변해도 출발할 때까지 새 듣기를 시작하지 않는다.
+        var event = starReady ? nil : listening.setPose(held: isHeld)
         if event == .started {
             // 이전 세션의 마지막 측정을 새 세션의 입력으로 쓰지 않는다.
             lastMeasurementCount = source.measurement.count
@@ -176,13 +177,13 @@ final class HandOrbController {
         if listening.phase == .completed, !starReady {
             starReady = true
             #if DEBUG
-            print("[Star] 완성 · 손 간격 \(String(format: "%.2f", handGap)) m · 이제 \(HandOrbSettings.launchHandGap) m 넘게 벌리면 출발")
+            print("[Star] 완성 · 손 간격 \(String(format: "%.2f", handGap ?? 0)) m · 이제 \(HandOrbSettings.launchHandGap) m 넘게 벌리면 출발")
             #endif
         }
         #if DEBUG
         if starReady, now - lastStarLog >= 0.5 {
             lastStarLog = now
-            print("[Star] 완성 대기 · 손 간격 \(String(format: "%.2f", handGap)) / \(HandOrbSettings.launchHandGap) m")
+            print("[Star] 완성 대기 · 손 간격 \(String(format: "%.2f", handGap ?? 0)) / \(HandOrbSettings.launchHandGap) m")
         }
         #endif
         if listening.isListening {
@@ -196,6 +197,9 @@ final class HandOrbController {
                 #endif
             }
         }
+        // 발화 완료를 받은 프레임에서 바로 보관한다. 다음 프레임에 손 모양이
+        // 풀리면서 듣기 상태가 초기화되어도 완성된 별은 잃지 않는다.
+        if event == .completed { starReady = true }
         if let event {
             #if DEBUG
             let name = switch event {
@@ -244,7 +248,7 @@ final class HandOrbController {
 
     // 별이 완성됐는지(듣기 완료)와 마지막으로 잰 두 손 사이 거리.
     @ObservationIgnored private var starReady = false
-    @ObservationIgnored private var handGap: Float = 0
+    @ObservationIgnored private var handGap: Float?
     #if DEBUG
     @ObservationIgnored private var lastStarLog: TimeInterval = -.infinity
     #endif
@@ -255,7 +259,7 @@ final class HandOrbController {
         #if targetEnvironment(simulator) && DEBUG
         return isHeld && simulatedHandsApart
         #else
-        return starReady && handGap > HandOrbSettings.launchHandGap
+        return starReady && (handGap.map { $0 > HandOrbSettings.launchHandGap } ?? false)
         #endif
     }
 
@@ -287,11 +291,18 @@ final class HandOrbController {
                 self.detector = HandsTogetherDetector()
                 self.reading = .init()
                 self.orbMidpoint = nil
+                self.handGap = nil
             }
-        }, onHands: { left, right, leftPresence, rightPresence in
+        }, onHands: { left, right, leftPresence, rightPresence, leftWrist, rightWrist in
             let now = ProcessInfo.processInfo.systemUptime
             // 손바닥 자세와 상관없이 두 손 사이 거리를 기록한다. 손을 벌리면 자세가 풀리기 쉬워서.
-            if let left, let right { self.handGap = simd_distance(left.center, right.center) }
+            // 방향에 필요한 관절이 가려져도 추적 중인 두 손의 위치로 간격을 잰다.
+            // 손 추적 자체를 잃으면 이전 간격을 재사용하지 않는다.
+            if let leftWrist, let rightWrist {
+                self.handGap = simd_distance(leftWrist, rightWrist)
+            } else {
+                self.handGap = nil
+            }
             #if DEBUG
             self.summarizeTracking(left: left?.upScore, right: right?.upScore, now: now)
             #endif
@@ -386,6 +397,8 @@ final class HandOrbController {
         detector = HandsTogetherDetector()
         reading = .init()
         orbMidpoint = nil
+        handGap = nil
+        starReady = false
         status = nil
         listening = HandOrbListening()
         #if DEBUG

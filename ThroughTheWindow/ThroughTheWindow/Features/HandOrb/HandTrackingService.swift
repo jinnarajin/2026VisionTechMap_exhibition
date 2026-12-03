@@ -40,7 +40,7 @@ final class HandTrackingService {
 
     func run(
         onStatus: (Status) -> Void,
-        onHands: (HandsTogetherDetector.Palm?, HandsTogetherDetector.Palm?, HandPresence, HandPresence) -> Void,
+        onHands: (HandsTogetherDetector.Palm?, HandsTogetherDetector.Palm?, HandPresence, HandPresence, SIMD3<Float>?, SIMD3<Float>?) -> Void,
         onDiagnostic: (Bool, String, Bool) -> Void = { _, _, _ in }
     ) async {
         guard HandTrackingProvider.isSupported else {
@@ -175,7 +175,7 @@ final class HandTrackingService {
                     rightWrist = tracked ? wrist : nil
                     right = palm
                 }
-                onHands(left, right, leftPresence, rightPresence)
+                onHands(left, right, leftPresence, rightPresence, leftWrist, rightWrist)
             }
             if !Task.isCancelled, activeSession === session { onStatus(.unavailable) }
         } catch {
