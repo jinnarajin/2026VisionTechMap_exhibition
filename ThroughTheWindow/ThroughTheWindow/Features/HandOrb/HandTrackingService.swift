@@ -50,7 +50,9 @@ final class HandTrackingService {
 
         let session = ARKitSession()
         let provider = HandTrackingProvider()
+        let world = WorldTrackingProvider()
         activeSession = session
+        worldTracking = world
         defer {
             // 이전 작업의 종료가 새 세션을 지우지 않도록 소유권을 확인한다.
             if activeSession === session { stop() }
@@ -185,6 +187,12 @@ final class HandTrackingService {
         activeSession?.stop()
         activeSession = nil
         worldTracking = nil
+    }
+
+    /// 지금 머리(기기)의 월드 위치. 방 안에 들어왔는지 잴 때 쓴다 (#47).
+    func headPosition() -> SIMD3<Float>? {
+        guard let column = headTransform()?.columns.3 else { return nil }
+        return [column.x, column.y, column.z]
     }
 
     private static func palm(from anchor: HandAnchor, handsNearby: Bool) -> (HandsTogetherDetector.Palm?, MissingPalm?, Bool, Int) {
