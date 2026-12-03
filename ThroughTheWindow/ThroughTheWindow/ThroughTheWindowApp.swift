@@ -20,6 +20,8 @@ struct ThroughTheWindowApp: App {
 
         ImmersiveSpace(id: appModel.immersiveSpaceID) {
             ImmersiveView()
+                // 손이 장면의 색감과 어울리도록 현실 영상에 색을 곱한다.
+                .modifier(HandTintModifier())
                 .environment(appModel)
                 .onAppear {
                     appModel.immersiveSpaceState = .open
