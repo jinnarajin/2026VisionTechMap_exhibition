@@ -1,4 +1,5 @@
 import ARKit
+import QuartzCore
 import Foundation
 import simd
 
@@ -27,6 +28,15 @@ final class HandTrackingService {
     }
 
     private var activeSession: ARKitSession?
+    private var worldTracking: WorldTrackingProvider?
+
+    /// 지금 머리(기기)의 위치와 방향. 울림이 들릴 방향을 구 위치에 맞추는 데 쓴다.
+    func headTransform() -> simd_float4x4? {
+        guard let worldTracking, worldTracking.state == .running,
+              let anchor = worldTracking.queryDeviceAnchor(atTimestamp: CACurrentMediaTime()),
+              anchor.isTracked else { return nil }
+        return anchor.originFromAnchorTransform
+    }
 
     func run(
         onStatus: (Status) -> Void,
@@ -54,7 +64,10 @@ final class HandTrackingService {
         }
 
         do {
-            try await session.run([provider])
+            // 머리 위치는 권한 없이 읽을 수 있다. 지원하지 않으면 손 추적만 실행한다.
+            let world = WorldTrackingProvider.isSupported ? WorldTrackingProvider() : nil
+            worldTracking = world
+            try await session.run([provider] + (world.map { [$0] } ?? []))
             guard !Task.isCancelled, activeSession === session else {
                 session.stop()
                 return
@@ -171,6 +184,7 @@ final class HandTrackingService {
     func stop() {
         activeSession?.stop()
         activeSession = nil
+        worldTracking = nil
     }
 
     private static func palm(from anchor: HandAnchor, handsNearby: Bool) -> (HandsTogetherDetector.Palm?, MissingPalm?, Bool, Int) {

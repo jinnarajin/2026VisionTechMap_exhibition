@@ -43,6 +43,24 @@ nonisolated enum HandOrbSettings {
     static let speechReportsRequired = 3
     // 발화 뒤 이 시간만큼 연속으로 조용하면 듣기를 완료한다. 단위는 초.
     static let silenceDuration: TimeInterval = 2
+    // 울림(공간 잔향). 프로토타입 VisionAudioWindowLab의 Vision Pro 기본값(#39 코멘트).
+    static let echoSampleRate: Double = 48_000
+    // 음성 처리를 거친 입력에 더하는 증폭(dB).
+    static let echoInputGainDB: Float = 6
+    // 목소리 출력 × 울림 크기가 울림의 전체 음량이다.
+    static let echoVoiceOutput: Float = 0.191
+    static let echoMakeup: Float = 10
+    // 구 위치에서 들리는 첫 반사음은 전체 음량의 이 비율로 낸다.
+    static let echoReflectionLevel: Float = 0.25
+    // 울림에서 이 아래와 위를 줄인다(Hz).
+    static let echoLowCutHz: Float = 80
+    static let echoHighCutHz: Float = 11_500
+    // 목소리와 첫 울림 사이의 간격(초).
+    static let echoDelay: TimeInterval = 0.050
+    // 듣기가 끝난 뒤 남은 울림이 사라질 때까지 엔진을 켜 두는 시간(초).
+    static let echoTailDuration: TimeInterval = 4
+    // 엔진이 멈추거나 버퍼가 끊겼을 때 한 번의 듣기에서 다시 살려 보는 횟수.
+    static let echoRecoveryLimit = 4
     // 유효한 측정 사이가 이보다 벌어지면 입력이 끊긴 것으로 보고 무음 시간에 더하지 않는다.
     static let measurementMaximumGap: TimeInterval = 0.5
 }
