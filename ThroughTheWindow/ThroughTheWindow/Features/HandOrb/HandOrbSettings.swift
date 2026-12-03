@@ -21,6 +21,20 @@ nonisolated enum HandOrbSettings {
     // 실기에서 어두운 장면을 보며 맞출 발광 강도.
     static let orbEmissiveIntensity: Float = 2.0
     static let orbSmoothingTime: TimeInterval = 0.10
+    // 별 날리기(#47). 별이 완성된 뒤 두 손 사이가 이 거리(m)보다 벌어지면 별이 손을 떠난다.
+    static let launchHandGap: Float = 0.3
+    // 손을 떠난 별이 앞(통창 쪽, -Z)으로 스스로 날아가는 거리(m).
+    static let starTravelDistance: Float = 1.0
+    // 통창 면의 Z 위치(m). ImmersiveView의 앞벽 위치와 같아야 한다. 방 안에 들어왔는지 잴 때 쓴다.
+    static let windowPlaneZ: Float = -1.45
+    // 별이 손에서 제자리까지 날아가는 시간(초).
+    static let launchDuration: TimeInterval = 1.6
+    // 현실로 돌아오기. 머리가 통창에서 이 거리(m)보다 멀어지면 방 안에 들어왔다고 본다.
+    static let roomEnterDistance: Float = 1.0
+    // 방 안에 들어온 뒤 사라지기 시작할 때까지 기다리는 시간(초).
+    static let returnDelay: TimeInterval = 1.0
+    // 우주와 방이 완전히 사라지는 데 걸리는 시간(초).
+    static let returnFadeDuration: TimeInterval = 3.0
     static let trackingLossGrace: Duration = .milliseconds(150)
     // 발화 판정. 아래 값은 모두 실기에서 Debug 패널을 보며 맞출 초기값이다.
     // 프로토타입(VisionAudioWindowLab)은 고정 기준 0.02를 썼지만, 전시장에서는 다른 사람의
@@ -42,7 +56,7 @@ nonisolated enum HandOrbSettings {
     // 기준 이상인 측정이 이만큼 쌓이면 발화가 있었다고 본다(15Hz 보고 기준 약 0.2초).
     static let speechReportsRequired = 3
     // 발화 뒤 이 시간만큼 연속으로 조용하면 듣기를 완료한다. 단위는 초.
-    static let silenceDuration: TimeInterval = 2
+    static let silenceDuration: TimeInterval = 1.2
     // 울림(공간 잔향). 프로토타입 VisionAudioWindowLab의 Vision Pro 기본값(#39 코멘트).
     static let echoSampleRate: Double = 48_000
     // 음성 처리를 거친 입력에 더하는 증폭(dB).

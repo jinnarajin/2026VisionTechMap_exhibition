@@ -7,6 +7,8 @@ struct HandOrbListeningTests {
     private let step = 1.0 / 15
     private let loud: Float = 0.1
     private let quiet: Float = 0.001
+    /// 완료까지 필요한 무음 시간. 설정값이 바뀌어도 테스트가 따라가게 한다.
+    private let silence = HandOrbSettings.silenceDuration
 
     /// 15Hz 간격으로 같은 값을 넣고, 그동안 나온 완료 횟수와 끝난 시각을 돌려준다.
     private func feed(_ listening: inout HandOrbListening, rms: Float, seconds: Double, from start: Double) -> (completions: Int, end: Double) {
@@ -35,17 +37,18 @@ struct HandOrbListeningTests {
         #expect(listening.phase == .waitingForSpeech)
     }
 
-    @Test func 발화_후_2초_무음에_한_번만_완료된다() {
+    @Test func 발화_후_무음_시간이_지나면_한_번만_완료된다() {
         var (listening, start) = begin()
         var result = feed(&listening, rms: loud, seconds: 1, from: start)
         #expect(listening.phase == .heardSpeech)
 
-        // 1.9초(28.5구간)를 넘지 않는 28구간까지는 듣는 중이다.
-        result = feed(&listening, rms: quiet, seconds: 28 * step, from: result.end)
+        // 무음 시간에서 두 구간 모자란 곳까지는 듣는 중이다.
+        let frames = (silence / step).rounded()
+        result = feed(&listening, rms: quiet, seconds: (frames - 2) * step, from: result.end)
         #expect(result.completions == 0)
         #expect(listening.phase == .heardSpeech)
 
-        // 30번째 구간에서 연속 무음이 2초가 된다.
+        // 마지막 구간에서 연속 무음이 무음 시간에 닿는다.
         result = feed(&listening, rms: quiet, seconds: 2 * step, from: result.end)
         #expect(result.completions == 1)
         #expect(listening.phase == .completed)
@@ -57,14 +60,14 @@ struct HandOrbListeningTests {
         #expect(listening.phase == .completed)
     }
 
-    @Test func 무음_2초_전에_다시_말하면_완료가_늦춰진다() {
+    @Test func 무음_시간_전에_다시_말하면_완료가_늦춰진다() {
         var (listening, start) = begin()
         var result = feed(&listening, rms: loud, seconds: 1, from: start)
-        result = feed(&listening, rms: quiet, seconds: 1.5, from: result.end)
+        result = feed(&listening, rms: quiet, seconds: silence * 0.75, from: result.end)
         result = feed(&listening, rms: loud, seconds: 0.2, from: result.end)
         #expect(listening.silence == 0)
 
-        result = feed(&listening, rms: quiet, seconds: 1.8, from: result.end)
+        result = feed(&listening, rms: quiet, seconds: silence - 0.2, from: result.end)
         #expect(result.completions == 0)
         result = feed(&listening, rms: quiet, seconds: 0.3, from: result.end)
         #expect(result.completions == 1)
@@ -114,7 +117,7 @@ struct HandOrbListeningTests {
         #expect(listening.phase == .idle)
     }
 
-    @Test func 다른_사람의_작은_말소리가_이어져도_2초_뒤_완료된다() {
+    @Test func 다른_사람의_작은_말소리가_이어져도_무음_시간_뒤_완료된다() {
         var listening = HandOrbListening()
         _ = listening.setPose(held: true)
         // 착용자는 0.1로 말하고, 옆 사람 목소리는 그 20% 크기로 계속 들어온다.
@@ -122,7 +125,7 @@ struct HandOrbListeningTests {
         #expect(listening.phase == .waitingForSpeech)
         result = feed(&listening, rms: loud, seconds: 2, from: result.end)
         #expect(listening.phase == .heardSpeech)
-        result = feed(&listening, rms: 0.02, seconds: 1.8, from: result.end)
+        result = feed(&listening, rms: 0.02, seconds: silence - 0.2, from: result.end)
         #expect(result.completions == 0)
         result = feed(&listening, rms: 0.02, seconds: 0.4, from: result.end)
         #expect(result.completions == 1)

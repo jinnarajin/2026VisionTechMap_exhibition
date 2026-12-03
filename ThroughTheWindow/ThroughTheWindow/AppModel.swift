@@ -47,4 +47,7 @@ class AppModel {
     /// 켜져 있으면 머리 위치(방 안인지 밖인지)가 spaceReveal을 정한다.
     var revealFollowsHead = true
     var immersiveSpaceState = ImmersiveSpaceState.closed
+    /// 관람객이 단 별들. 별마다 UUID를 붙여 그 자리(월드 좌표)를 저장한다 (#47).
+    /// ponytail: 메모리에만 저장해서 앱을 끄면 사라진다. 다음 관람객에게도 남기려면 파일로 저장한다.
+    var placedStars: [UUID: SIMD3<Float>] = [:]
 }

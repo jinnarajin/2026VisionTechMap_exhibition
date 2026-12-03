@@ -1,6 +1,7 @@
 import Foundation
 import simd
 import Observation
+import simd
 
 @MainActor
 @Observable
@@ -77,7 +78,19 @@ final class HandOrbController {
 
     #if targetEnvironment(simulator) && DEBUG
     var simulatedHold = false
+    var simulatedHandsApart = false
+    var simulatedInsideRoom = false
     #endif
+
+    /// 머리가 통창에서 충분히 떨어져 방 안쪽에 있는지. 별을 단 뒤 현실로 돌아오는 신호다 (#47).
+    var isInsideRoom: Bool {
+        #if targetEnvironment(simulator) && DEBUG
+        simulatedInsideRoom
+        #else
+        guard let head = tracking.headPosition() else { return false }
+        return head.z > HandOrbSettings.windowPlaneZ + HandOrbSettings.roomEnterDistance
+        #endif
+    }
 
     #if DEBUG
     // 패널에 보여 줄 듣기 상태. 초당 10회까지만 갱신한다.
@@ -130,7 +143,7 @@ final class HandOrbController {
                 state = "발화 중"
             } else {
                 let seconds = listening.silence.formatted(.number.precision(.fractionLength(1)))
-                state = "무음 \(seconds) / \(Int(HandOrbSettings.silenceDuration)).0초"
+                state = "무음 \(seconds) / \(HandOrbSettings.silenceDuration.formatted(.number.precision(.fractionLength(1))))초"
             }
         case .completed:
             state = "완료 · 구 유지 · 손을 풀었다 모으면 다시 시작"
@@ -157,7 +170,21 @@ final class HandOrbController {
         if event == .started {
             // 이전 세션의 마지막 측정을 새 세션의 입력으로 쓰지 않는다.
             lastMeasurementCount = source.measurement.count
+            starReady = false
         }
+        // 듣기가 완료되면(말한 뒤 2초 무음) 별이 완성된 것으로 본다. 그 뒤 손바닥 자세가 풀려도 유지한다.
+        if listening.phase == .completed, !starReady {
+            starReady = true
+            #if DEBUG
+            print("[Star] 완성 · 손 간격 \(String(format: "%.2f", handGap)) m · 이제 \(HandOrbSettings.launchHandGap) m 넘게 벌리면 출발")
+            #endif
+        }
+        #if DEBUG
+        if starReady, now - lastStarLog >= 0.5 {
+            lastStarLog = now
+            print("[Star] 완성 대기 · 손 간격 \(String(format: "%.2f", handGap)) / \(HandOrbSettings.launchHandGap) m")
+        }
+        #endif
         if listening.isListening {
             let measurement = source.measurement
             if measurement.count != lastMeasurementCount {
@@ -174,7 +201,7 @@ final class HandOrbController {
             let name = switch event {
             case .started: "시작 · 첫 발화 대기"
             case .cancelled: "취소 · 자세 풀림"
-            case .completed: "완료 · 발화 뒤 무음 \(Int(HandOrbSettings.silenceDuration))초"
+            case .completed: "완료 · 발화 뒤 무음 \(HandOrbSettings.silenceDuration)초"
             }
             print("[HandOrb] 듣기 \(name) · \(String(format: "%.2f", now))s · 기준 \(listening.threshold) · 주변 \(listening.noiseFloor ?? 0) · 내 목소리 \(listening.voiceLevel ?? 0)")
             #endif
@@ -215,6 +242,37 @@ final class HandOrbController {
         #endif
     }
 
+    // 별이 완성됐는지(듣기 완료)와 마지막으로 잰 두 손 사이 거리.
+    @ObservationIgnored private var starReady = false
+    @ObservationIgnored private var handGap: Float = 0
+    #if DEBUG
+    @ObservationIgnored private var lastStarLog: TimeInterval = -.infinity
+    #endif
+
+    /// 별이 완성된 뒤(듣기 완료) 두 손 사이가 launchHandGap보다 벌어지면 true.
+    /// 손을 벌리다 손바닥 자세가 풀려도 판정한다. 이때 구가 손을 떠나 앞으로 날아가 고정된다 (#47).
+    var releasesStar: Bool {
+        #if targetEnvironment(simulator) && DEBUG
+        return isHeld && simulatedHandsApart
+        #else
+        return starReady && handGap > HandOrbSettings.launchHandGap
+        #endif
+    }
+
+    /// 듣기가 완료돼 별이 완성됐는지. 완성된 구는 손바닥 자세가 풀려도 손을 벌릴 때까지 그 자리에 남는다.
+    var isStarReady: Bool {
+        #if targetEnvironment(simulator) && DEBUG
+        return false
+        #else
+        return starReady
+        #endif
+    }
+
+    /// 별을 달았으면 호출한다. 다음 별은 손을 다시 모아 말하고 2초 조용해야 완성된다.
+    func consumeStar() {
+        starReady = false
+    }
+
     func run() async {
         #if targetEnvironment(simulator)
         status = .unavailable
@@ -232,6 +290,8 @@ final class HandOrbController {
             }
         }, onHands: { left, right, leftPresence, rightPresence in
             let now = ProcessInfo.processInfo.systemUptime
+            // 손바닥 자세와 상관없이 두 손 사이 거리를 기록한다. 손을 벌리면 자세가 풀리기 쉬워서.
+            if let left, let right { self.handGap = simd_distance(left.center, right.center) }
             #if DEBUG
             self.summarizeTracking(left: left?.upScore, right: right?.upScore, now: now)
             #endif
@@ -346,6 +406,8 @@ final class HandOrbController {
         #endif
         #if targetEnvironment(simulator) && DEBUG
         simulatedHold = false
+        simulatedHandsApart = false
+        simulatedInsideRoom = false
         #endif
     }
 }

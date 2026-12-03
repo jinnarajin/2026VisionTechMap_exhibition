@@ -22,11 +22,14 @@ struct ImmersiveView: View {
     // 집기 시작할 때 "손 위치 → 커튼 면" 차이. 손짓 상자 앞면을 짚어도 실제 커튼 면을 잡도록 더해 준다
     @State private var grabOffset: SIMD3<Float>?
     @Environment(AppModel.self) private var appModel
+    @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
 
     var body: some View {
         RealityView { content in
             let textures = await appModel.roomTextures()
             var roomAssembled = false
+            // 장면 전체를 담는 부모. 이 부모의 투명도를 낮춰 우주와 방을 한꺼번에 사라지게 한다 (#47).
+            let world = Entity()
             #if DEBUG
             // 자세 판정과 듣기 상태를 방 안에서 확인할 수 있도록 작은 패널을 둔다.
             let debugPanel = Entity()
@@ -67,6 +70,16 @@ struct ImmersiveView: View {
             var auroraPhase: Float = 0
             var response = HandOrbResponse()
             var isListening = false
+            // 별을 하나라도 달았는지. 단 별은 손의 구와 다른 물체라서 손을 따라가지 않는다.
+            var launched = false
+            // 별을 단 직후에는 손을 한 번 풀 때까지 새 구를 띄우지 않는다 (같은 동작으로 별이 연달아 달리지 않게).
+            var waitingForRelease = false
+            // 현실로 돌아오기: 별이 다 날아간 뒤 방 안에 1초 머물면 장면이 서서히 사라진다.
+            var sinceLaunch: TimeInterval = 0
+            var insideRoomFor: TimeInterval = 0
+            var fadeElapsed: TimeInterval?
+            let appModel = appModel
+            let dismiss = dismissImmersiveSpace
             @MainActor func applyResponse(_ intensity: Float) {
                 // 4cm 메시의 부모를 스케일링해 구 본체와 두 색 레이어를 함께 움직인다.
                 orb.scale = .init(repeating: 0.75 + 0.25 * intensity)
@@ -96,10 +109,68 @@ struct ImmersiveView: View {
                         levelSource.stop()
                     }
                 }
-                guard let target = controller.orbPosition else {
-                    orb.isEnabled = false
+                // 손이 멈춰 있어도, 별을 단 뒤에도 구 안에 번진 색이 천천히 흐른다.
+                auroraPhase = (auroraPhase + Float(event.deltaTime) * 0.85).truncatingRemainder(dividingBy: 2 * .pi)
+                auroraColors.orientation = simd_quatf(angle: auroraPhase, axis: [0, 0, 1])
+                if let elapsed = fadeElapsed {
+                    guard elapsed < HandOrbSettings.returnFadeDuration else { return }
+                    let next = elapsed + event.deltaTime
+                    fadeElapsed = next
+                    let opacity = Float(max(0, 1 - next / HandOrbSettings.returnFadeDuration))
+                    world.components.set(OpacityComponent(opacity: opacity))
+                    if next >= HandOrbSettings.returnFadeDuration {
+                        // 다 사라지면 몰입 공간을 닫아 현실로 돌아온다.
+                        appModel.immersiveSpaceState = .inTransition
+                        Task { await dismiss() }
+                    }
                     return
                 }
+                if launched {
+                    // 마지막 별이 다 날아간 뒤 방 안에 1초 머물면 서서히 사라지기 시작한다.
+                    sinceLaunch += event.deltaTime
+                    let landed = sinceLaunch >= HandOrbSettings.launchDuration
+                    insideRoomFor = landed && controller.isInsideRoom ? insideRoomFor + event.deltaTime : 0
+                    if insideRoomFor >= HandOrbSettings.returnDelay {
+                        fadeElapsed = 0
+                        orb.isEnabled = false
+                        return
+                    }
+                }
+
+                // 별이 완성된 뒤 두 손을 벌리면 별이 손을 떠나 1m 앞으로 스스로 날아가 고정된다 (#47).
+                // 손바닥 자세가 풀려 구가 꺼지기 전에 먼저 확인한다.
+                let star: SIMD3<Float>? = orb.isEnabled && !waitingForRelease && controller.releasesStar
+                    ? orb.position + SIMD3<Float>(0, 0, -HandOrbSettings.starTravelDistance)
+                    : nil
+                if let star {
+                    // 손의 구를 그 자리에 복제해 UUID를 붙인 새 별로 만든다. 손의 구는 꺼서 다음 별을 기다린다.
+                    let id = UUID()
+                    let placed = orb.clone(recursive: true)
+                    placed.name = id.uuidString
+                    #if DEBUG
+                    print("[Star] 고정 \(id.uuidString) · 도착 \(star) · 별 \(appModel.placedStars.count + 1)개")
+                    #endif
+                    world.addChild(placed, preservingWorldTransform: true)
+                    var landing = placed.transform
+                    landing.translation = star
+                    placed.move(to: landing, relativeTo: nil, duration: HandOrbSettings.launchDuration, timingFunction: .easeOut)
+                    appModel.placedStars[id] = star
+                    orb.isEnabled = false
+                    controller.consumeStar()
+                    waitingForRelease = true
+                    launched = true
+                    sinceLaunch = 0
+                    return
+                }
+
+                guard let target = controller.orbPosition else {
+                    // 완성된 별은 자세가 풀려도 꺼지지 않고 기다린다. 손을 벌리면 위에서 날아간다.
+                    if orb.isEnabled, controller.isStarReady { return }
+                    orb.isEnabled = false
+                    waitingForRelease = false
+                    return
+                }
+                if waitingForRelease { return }
                 if !orb.isEnabled {
                     orb.position = target
                     response = HandOrbResponse()
@@ -117,10 +188,6 @@ struct ImmersiveView: View {
                 if isListening, let fromHead = controller.positionFromHead(orb.position) {
                     levelSource.setEchoPosition(fromHead)
                 }
-
-                // 손이 멈춰 있어도 구 안에 번진 색이 천천히 흐른다.
-                auroraPhase = (auroraPhase + Float(event.deltaTime) * 0.85).truncatingRemainder(dividingBy: 2 * .pi)
-                auroraColors.orientation = simd_quatf(angle: auroraPhase, axis: [0, 0, 1])
 
                 // 손 추적 목표 사이를 렌더링 프레임마다 부드럽게 따라간다.
                 let offset = target - orb.position
@@ -308,6 +375,11 @@ struct ImmersiveView: View {
                     root.components[ClothSimulationComponent.self]?.wind = [side * gentleSway * sideWind, 0, 0]
                 }
             }
+
+            // 지금까지 장면에 넣은 것을 모두 world 아래로 옮긴다. (아래 커튼 천은 이미 옮긴 루트 안에 붙는다)
+            // 손 기준점(AnchorEntity)은 손을 따라가야 하니 옮기지 않는다.
+            for entity in Array(content.entities) where !(entity is AnchorEntity) { world.addChild(entity) }
+            content.add(world)
 
             let curtainWidth: Float = 0.75   // 한 장 폭. 통창(1.2m) 양옆 벽을 약 15cm씩 덮을 만큼 넉넉하게
             let curtainHeight: Float = 2.5   // 바닥부터 천장까지

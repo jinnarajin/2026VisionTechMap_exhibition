@@ -10,6 +10,8 @@ struct HandOrbDebugView: View {
                 .foregroundStyle(controller.isHeld ? Color.green : Color.white)
             #if targetEnvironment(simulator)
             Toggle("자세 유지 중 흉내", isOn: $controller.simulatedHold)
+            Toggle("손 벌리기 흉내", isOn: $controller.simulatedHandsApart)
+            Toggle("방 안 들어가기 흉내", isOn: $controller.simulatedInsideRoom)
             #else
             Text(statusText)
             Text("왼손 \(number(controller.leftScoreAvailable ? controller.reading.leftUp : nil)) · \(controller.leftDiagnostic)")
